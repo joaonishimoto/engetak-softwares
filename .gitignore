@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.lic
+*.state
+*.key
+_keys/
+license_*token*.txt
+LICENCA-*.txt
+engetakxbp_settings.json
+.DS_Store

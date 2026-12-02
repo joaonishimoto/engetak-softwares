@@ -1,0 +1,349 @@
+﻿{
+  "version": 1,
+  "database_key_field": "descricao_portugues",
+  "materials": [
+    "SAE 1020",
+    "SAE 1045",
+    "SAE 4140",
+    "SAE 8620",
+    "SAE 4320",
+    "SAE 4340",
+    "ASTM-A36",
+    "VEDI TAB/SEE TABLE",
+    "AL 7075-T6",
+    "UHMW VERDE/GREEN",
+    "NYLON",
+    "PU 75 SHORE A",
+    "BRONZO/BRONZE",
+    "SINTERED BRONZE",
+    "GOMMA/RUBBER/BORRACHA",
+    "ALLUMINIO/ALUMINIUM",
+    "AISI 304 (INOX)",
+    "AISI 01 (VND)",
+    "AISI D2"
+  ],
+  "surface_treatments": {
+    "comp-chemi-black": "OXIDADO PRETO",
+    "comp-white-ral": "BRANCO RAL 9010",
+    "comp-orange-ral": "LARANJA RAL 2004",
+    "comp-black-ral": "PRETO RAL 9011",
+    "comp-yellow-ral": "AMARELO RAL 1021",
+    "comp-yellow-black": "LISTRADO AMARELO PRETO"
+  },
+  "thermal_treatments": ["TEMPERAR", "CEMENTAR", "NITRETAR"],
+  "roughness_components": [
+    {
+      "name": "comp-roughness-1",
+      "values": ["0"],
+      "final": "0"
+    },
+    {
+      "name": "comp-roughness-2",
+      "values": ["0", "6.3"],
+      "final": "0 (6.3)"
+    },
+    {
+      "name": "comp-roughness-3",
+      "values": ["0", "3.2"],
+      "final": "0 (3.2)"
+    },
+    {
+      "name": "comp-roughness-4",
+      "values": ["0", "6.3", "3.2"],
+      "final": "0 (6.3 3.2)"
+    },
+    {
+      "name": "comp-roughness-5",
+      "values": ["0", "3.2", "1.6"],
+      "final": "0 (3.2 1.6)"
+    },
+    {
+      "name": "comp-roughness-6",
+      "values": ["0", "6.3", "3.2", "1.6"],
+      "final": "0 (6.3 3.2 1.6)"
+    },
+    {
+      "name": "comp-roughness-7",
+      "values": ["6.3", "3.2"],
+      "final": "6.3 (3.2)"
+    },
+    {
+      "name": "comp-roughness-8",
+      "values": ["6.3", "3.2", "1.6"],
+      "final": "6.3 (3.2 1.6)"
+    },
+    {
+      "name": "comp-roughness-9",
+      "values": ["3.2", "1.6"],
+      "final": "3.2 (1.6)"
+    },
+    {
+      "name": "comp-roughness-10",
+      "values": ["3.2", "1.6", "0.8"],
+      "final": "3.2 (1.6 0.8)"
+    }
+  ],
+  "records": [
+    {
+      "descricao_italiano": "TASSELLO",
+      "descricao_ingles": "REST MYLAR",
+      "descricao_portugues": "APOIO",
+      "material": "SAE 1045",
+      "rugosidade": "comp-roughness-6",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": "TEMPERAR"
+    },
+    {
+      "descricao_italiano": "TASSELLO",
+      "descricao_ingles": "CLAMP MYLAR",
+      "descricao_portugues": "PISADOR",
+      "material": "SAE 1045",
+      "rugosidade": "comp-roughness-6",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": "TEMPERAR"
+    },
+    {
+      "descricao_italiano": "SQUADRETTA",
+      "descricao_ingles": "L-SQUARE",
+      "descricao_portugues": "ESQUADRO",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-6",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "PERNO",
+      "descricao_ingles": "PIN",
+      "descricao_portugues": "PINO",
+      "material": "SAE 8620",
+      "rugosidade": "comp-roughness-10",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": "CEMENTAR"
+    },
+    {
+      "descricao_italiano": "PIATTO",
+      "descricao_ingles": "PLATE",
+      "descricao_portugues": "PLACA",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-4",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "SALDATO",
+      "descricao_ingles": "WELDED",
+      "descricao_portugues": "SOLDADO",
+      "material": "VEDI TAB/SEE TABLE",
+      "rugosidade": "comp-roughness-6",
+      "trat_superficial": "",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "LETTO",
+      "descricao_ingles": "BED",
+      "descricao_portugues": "LEITO",
+      "material": "UHMW VERDE/GREEN",
+      "rugosidade": "comp-roughness-8",
+      "trat_superficial": "",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "LAMIERA PIEGATA",
+      "descricao_ingles": "FOLDED PLATE",
+      "descricao_portugues": "CHAPA DOBRADA",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-2",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "SUPPORTO",
+      "descricao_ingles": "SUPPORT",
+      "descricao_portugues": "SUPORTE",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-6",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "SUPPORTO PERNO",
+      "descricao_ingles": "PIN HOLDER",
+      "descricao_portugues": "PORTA PINO",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-5",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "BOCCOLA",
+      "descricao_ingles": "BUSHING",
+      "descricao_portugues": "BUCHA",
+      "material": "BRONZO/BRONZE",
+      "rugosidade": "comp-roughness-9",
+      "trat_superficial": "",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "ARRESTO",
+      "descricao_ingles": "STOP BLOCK",
+      "descricao_portugues": "BATENTE",
+      "material": "SAE 1045",
+      "rugosidade": "comp-roughness-8",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": "TEMPERAR"
+    },
+    {
+      "descricao_italiano": "SPESSORE",
+      "descricao_ingles": "SHIM",
+      "descricao_portugues": "CALCO",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-7",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "ASSE",
+      "descricao_ingles": "AXLE",
+      "descricao_portugues": "EIXO",
+      "material": "SAE 1045",
+      "rugosidade": "comp-roughness-9",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "INGRANAGGIO",
+      "descricao_ingles": "GEAR",
+      "descricao_portugues": "ENGRENAGEM",
+      "material": "SAE 4320",
+      "rugosidade": "comp-roughness-9",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": "CEMENTAR"
+    },
+    {
+      "descricao_italiano": "PROTEZIONE",
+      "descricao_ingles": "GUARD",
+      "descricao_portugues": "PROTECAO",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-2",
+      "trat_superficial": "comp-yellow-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "LAMIERA BUGNATA",
+      "descricao_ingles": "CHECKERED PLATE",
+      "descricao_portugues": "CHAPA PISO XADREZ",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-2",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "LEVA",
+      "descricao_ingles": "LEVER",
+      "descricao_portugues": "LEVA",
+      "material": "VEDI TAB/SEE TABLE",
+      "rugosidade": "comp-roughness-3",
+      "trat_superficial": "LARANJA RAL 2004",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "TUBO",
+      "descricao_ingles": "TUBE",
+      "descricao_portugues": "TUBO",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-1",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "MANOPLA",
+      "descricao_ingles": "HANDLE",
+      "descricao_portugues": "MANOPLA",
+      "material": "GOMMA/RUBBER/BORRACHA",
+      "rugosidade": "",
+      "trat_superficial": "",
+      "trat_termico": ""
+    },
+    {
+      "descricao_italiano": "MASCHERA",
+      "descricao_ingles": "DRILL JIG",
+      "descricao_portugues": "MASCARA",
+      "material": "SAE 1020",
+      "rugosidade": "comp-roughness-5",
+      "trat_superficial": "comp-chemi-black",
+      "trat_termico": ""
+    }
+  ],
+  "group_types": [
+    {
+      "it": "BLOCCAGGIO",
+      "en": "CLAMPING",
+      "pt": "BLOCAGEM"
+    },
+    {
+      "it": "APPOGGIO",
+      "en": "LOCATOR",
+      "pt": "APOIO"
+    },
+    {
+      "it": "PERNO",
+      "en": "PIN",
+      "pt": "PINO"
+    },
+    {
+      "it": "BLOCCAGGIO-PERNO",
+      "en": "CLAMPING-PIN",
+      "pt": "BLOCAGEM-PINO"
+    },
+    {
+      "it": "TAVOLO",
+      "en": "TABLE",
+      "pt": "MESA"
+    },
+    {
+      "it": "APPOGGIO-PERNO",
+      "en": "LOCATOR-PIN",
+      "pt": "APOIO-PINO"
+    },
+    {
+      "it": "SENSORIZZAZIONE",
+      "en": "SENSORIZATION",
+      "pt": "SENSORIZACAO"
+    },
+    {
+      "it": "GRUPPO GENERALE",
+      "en": "GENERAL ASSEMBLY",
+      "pt": "CONJUNTO GERAL"
+    },
+    {
+      "it": "SUPPORTO",
+      "en": "SUPPORT",
+      "pt": "SUPORTE"
+    },
+    {
+      "it": "FISSAGGIO",
+      "en": "MOUNTING",
+      "pt": "FIXACAO"
+    },
+    {
+      "it": "PARAPETTO",
+      "en": "GUARDRAIL",
+      "pt": "GUARDA-CORPO"
+    },
+    {
+      "it": "STRUTTURA",
+      "en": "STRUCTURE",
+      "pt": "ESTRUTURA"
+    },
+    {
+      "it": "MANIPOLATORE",
+      "en": "MANIPULATOR",
+      "pt": "MANIPULADOR"
+    },
+    {
+      "it": "PROTEZIONE",
+      "en": "PROTECTION",
+      "pt": "PROTECAO"
+    }
+  ]
+}

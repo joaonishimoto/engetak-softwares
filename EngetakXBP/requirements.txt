@@ -1,0 +1,3 @@
+pywin32
+pyinstaller
+cryptography>=42.0

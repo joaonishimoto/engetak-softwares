@@ -1,0 +1,27 @@
+name: Build EngetakXBP (Windows)
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["EngetakXBP/**", ".github/workflows/build-engetakxbp.yml"]
+  pull_request:
+    paths: ["EngetakXBP/**", ".github/workflows/build-engetakxbp.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: EngetakXBP
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest pytest-timeout
+      - run: python -m pytest -q
+      - run: python -c "import sys; sys.path.insert(0, 'shared'); from profile_runtime import get_profile; assert get_profile()['suite'] == 'EngetakXBP'; print('Perfil XBP validado.')"
+      - run: python -m PyInstaller --noconfirm --clean EngetakXBP.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EngetakXBP-exe
+          path: EngetakXBP/dist/EngetakXBP.exe

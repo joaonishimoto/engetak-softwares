@@ -1,0 +1,480 @@
+﻿{
+  "profile_version": 1,
+  "suite": "EngetakXBP",
+  "profile_id": "engetakxbp-001",
+  "customer": "Engetak",
+  "project": "XBP - 281",
+  "issued_by": "Joao Nishimoto",
+  "notes": "Perfil inicial do app de parametros 3D por grupo aberto no CATIA.",
+  "parameter_3d": {
+    "database_key_field": "descricao_portugues",
+    "document_rules": {
+      "required_extension": ".CATProduct",
+      "rejected_extensions": [".CATPart", ".CATDrawing"],
+      "part_collection": "first_level_unique",
+      "virtual_assemblies_suffixes": ["_COM", "_FIX", "_MOV"]
+    },
+    "group_header": [
+      { "key": "document_name", "label": "NOME DO GRUPO" },
+      { "key": "part_number", "label": "PART NUMBER" },
+      { "key": "item_count", "label": "PECAS" },
+      { "key": "prefix", "label": "PREFIXO" }
+    ],
+    "columns": [
+      { "param_name": "PECA", "header": "NOME", "width": 360, "ctype": 0 },
+      {
+        "param_name": "-DESCRICAO PORTUGUES",
+        "header": "DESCRICAO PORTUGUES",
+        "width": 220,
+        "ctype": 2,
+        "option_source": "database",
+        "database_field": "descricao_portugues"
+      },
+      {
+        "param_name": "-DESCRICAO INGLES",
+        "header": "DESCRICAO INGLES",
+        "width": 220,
+        "ctype": 2,
+        "autofill_only": true,
+        "option_source": "database",
+        "database_field": "descricao_ingles"
+      },
+      {
+        "param_name": "-DESCRICAO ITALIANO",
+        "header": "DESCRICAO ITALIANO",
+        "width": 220,
+        "ctype": 2,
+        "autofill_only": true,
+        "option_source": "database",
+        "database_field": "descricao_italiano"
+      },
+      {
+        "param_name": "-MATERIAL",
+        "header": "MATERIAL",
+        "width": 180,
+        "ctype": 2,
+        "options": [
+          "SAE 1020",
+          "SAE 1045",
+          "SAE 4140",
+          "SAE 8620",
+          "SAE 4320",
+          "SAE 4340",
+          "AL 7075-T6",
+          "UHMW VERDE/GREEN",
+          "NYLON",
+          "PU 75 SHORE A",
+          "BRONZO/BRONZE",
+          "SINTERED BRONZE",
+          "AISI 01 (VND)",
+          "AISI D2",
+          "AISI 304 (INOX)",
+          "ASTM-A36",
+          "GOMMA/RUBBER/BORRACHA",
+          "VEDI TAB/SEE TABLE",
+          "ALLUMINIO/ALUMINIUM"
+        ]
+      },
+      {
+        "param_name": "-TRAT. SUPERFICIAL",
+        "header": "TRATAMENTO SUPERFICIAL",
+        "width": 220,
+        "ctype": 2,
+        "options": [
+          "OXIDADO PRETO",
+          "BRANCO RAL 9010",
+          "LARANJA RAL 2004",
+          "PRETO RAL 9011",
+          "AMARELO RAL 1021",
+          "LISTRADO AMARELO PRETO"
+        ]
+      },
+      {
+        "param_name": "-TRAT. TERMICO",
+        "header": "TRATAMENTO TERMICO",
+        "width": 200,
+        "ctype": 2,
+        "options": ["TEMPERAR", "CEMENTAR", "NITRETAR"]
+      },
+      {
+        "param_name": "-RUGOSIDADE",
+        "header": "RUGOSIDADE",
+        "width": 160,
+        "ctype": 2
+      }
+    ],
+    "autofill_rules": [
+      {
+        "trigger_param": "-DESCRICAO PORTUGUES",
+        "database_match_field": "descricao_portugues",
+        "targets": [
+          {
+            "target_param": "-DESCRICAO ITALIANO",
+            "database_field": "descricao_italiano"
+          },
+          {
+            "target_param": "-DESCRICAO INGLES",
+            "database_field": "descricao_ingles"
+          },
+          { "target_param": "-MATERIAL", "database_field": "material" },
+          { "target_param": "-RUGOSIDADE", "database_field": "rugosidade" },
+          {
+            "target_param": "-TRAT. SUPERFICIAL",
+            "database_field": "trat_superficial"
+          },
+          { "target_param": "-TRAT. TERMICO", "database_field": "trat_termico" }
+        ]
+      }
+    ],
+    "material_defaults": [],
+    "material_restrictions": [
+      {
+        "_comment": "Regra 01: materiais que nao aceitam tratamento superficial nem termico",
+        "materials": [
+          "AL 7075-T6",
+          "UHMW VERDE/GREEN",
+          "NYLON",
+          "PU 75 SHORE A",
+          "BRONZO/BRONZE",
+          "SINTERED BRONZE",
+          "GOMMA/RUBBER/BORRACHA",
+          "ALLUMINIO/ALUMINIUM",
+          "AISI 304 (INOX)"
+        ],
+        "block_params": ["-TRAT. SUPERFICIAL", "-TRAT. TERMICO"]
+      }
+    ]
+  },
+  "format_2d": {
+    "component_coordinates": {
+      "roughness": {
+        "A0": [980, 90],
+        "A1": [630, 90],
+        "A2": [385, 65],
+        "A3": [380, 230]
+      },
+      "surface": {
+        "A0": [980, 70],
+        "A1": [630, 70],
+        "A2": [385, 45],
+        "A3": [380, 210]
+      },
+      "fix_mov": { "A0": [750, 23], "A1": [405, 23] },
+      "plate_d": [27, 15],
+      "plate_s": [60, 15]
+    },
+    "document_rules": {
+      "required_extension": ".CATDrawing"
+    },
+    "write_view_order": ["Background View", "Main View"],
+    "scale_view_name": "Front View",
+    "sheet_processing": {
+      "ignored_sheet_names": ["DETAIL"],
+      "paper_size_map": {
+        "2": "A0",
+        "3": "A1",
+        "4": "A2",
+        "5": "A3"
+      },
+      "sheet_type_markers": {
+        "group": ["comp-label-ass"],
+        "part": ["comp-label-part"],
+        "oxycut": ["comp-cut"]
+      }
+    },
+    "component_mappings": [
+      {
+        "component": "comp-label-part",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-material",
+            "source": { "type": "param", "param": "-MATERIAL" }
+          },
+          {
+            "property": "txt-description-part",
+            "source": {
+              "type": "compose",
+              "params": [
+                "-DESCRICAO ITALIANO",
+                "-DESCRICAO INGLES",
+                "-DESCRICAO PORTUGUES"
+              ],
+              "separator": " / "
+            }
+          },
+          {
+            "property": "txt-date",
+            "source": { "type": "date_now", "format": "%d.%m.%Y" }
+          },
+          { "property": "txt-scale", "source": { "type": "front_view_scale" } },
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          { "property": "txt-name-part-s", "source": { "type": "name_part_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-part-it",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          { "property": "txt-name-part-s", "source": { "type": "name_part_s" } }
+        ]
+      },
+      {
+        "component": "comp-label-ass",
+        "sheet_type": "any",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-project",
+            "source": {
+              "type": "literal",
+              "value": "PROGETTO/PROJECT/PROJETO: FIAT",
+              "settings_key": "project"
+            }
+          },
+          {
+            "property": "txt-line",
+            "source": {
+              "type": "literal",
+              "value": "LINEA/LINE/LINHA: FIANCATA",
+              "settings_key": "line"
+            }
+          },
+          {
+            "property": "txt-model",
+            "source": {
+              "type": "literal",
+              "value": "XBP - 281",
+              "settings_key": "model"
+            }
+          },
+          {
+            "property": "txt-description-ass",
+            "source": {
+              "type": "compose",
+              "params": ["-TIPO ITALIANO", "-TIPO INGLES", "-TIPO PORTUGUES"],
+              "scope": "group",
+              "separator": " / "
+            }
+          },
+          {
+            "property": "txt-date",
+            "source": { "type": "date_now", "format": "%d.%m.%Y" }
+          },
+          {
+            "property": "txt-date-rev",
+            "source": { "type": "literal", "settings_key": "date_rev" }
+          },
+          { "property": "txt-scale", "source": { "type": "front_view_scale" } },
+          { "property": "txt-sheet", "source": { "type": "sheet_number" } },
+          {
+            "property": "txt-total-sheet",
+            "source": { "type": "sheet_count_total" }
+          },
+          {
+            "property": "txt-operation",
+            "source": { "type": "group_operation" }
+          },
+          { "property": "txt-ass", "source": { "type": "group_ass" } },
+          {
+            "property": "txt-work-order",
+            "source": { "type": "group_work_order" }
+          },
+          {
+            "property": "txt-name-m-ass-d",
+            "source": { "type": "name_m_ass_d" }
+          },
+          {
+            "property": "txt-name-m-ass-s",
+            "source": { "type": "name_m_ass_s" }
+          },
+          { "property": "txt-name-ass-d", "source": { "type": "name_ass_d" } },
+          { "property": "txt-name-ass-s", "source": { "type": "name_ass_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-ass-it",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-ass-d", "source": { "type": "name_ass_d" } },
+          { "property": "txt-name-ass-s", "source": { "type": "name_ass_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-tassello-it",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-material",
+            "source": { "type": "param", "param": "-MATERIAL" }
+          },
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          { "property": "txt-name-part-s", "source": { "type": "name_part_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-part-en",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          { "property": "txt-name-part-s", "source": { "type": "name_part_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-part-pt",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          { "property": "txt-name-part-s", "source": { "type": "name_part_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-tassello-en",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          {
+            "property": "txt-name-part-s",
+            "source": { "type": "name_part_s" }
+          },
+          {
+            "property": "txt-material",
+            "source": { "type": "param", "param": "-MATERIAL" }
+          }
+        ]
+      },
+      {
+        "component": "comp-name-tassello-pt",
+        "sheet_type": "part",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-name-part-d",
+            "source": { "type": "name_part_d" }
+          },
+          {
+            "property": "txt-name-part-s",
+            "source": { "type": "name_part_s" }
+          },
+          {
+            "property": "txt-material",
+            "source": { "type": "param", "param": "-MATERIAL" }
+          }
+        ]
+      },
+      {
+        "component": "comp-name-ass-en",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-ass-d", "source": { "type": "name_ass_d" } },
+          { "property": "txt-name-ass-s", "source": { "type": "name_ass_s" } }
+        ]
+      },
+      {
+        "component": "comp-name-ass-pt",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-ass-d", "source": { "type": "name_ass_d" } },
+          { "property": "txt-name-ass-s", "source": { "type": "name_ass_s" } }
+        ]
+      },
+      {
+        "component": "comp-plate-d",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-plate-d-1",
+            "source": {
+              "type": "plate_label",
+              "side": "d",
+              "value_d": "FDA",
+              "value_z": "OSS",
+              "settings_key_d": "plate_d",
+              "settings_key_z": "plate_z"
+            }
+          },
+          {
+            "property": "txt-plate-d-2",
+            "source": { "type": "plate_op", "side": "d" }
+          },
+          {
+            "property": "txt-plate-d-3",
+            "source": { "type": "plate_t0", "side": "d" }
+          },
+          {
+            "property": "txt-plate-d-4",
+            "source": { "type": "plate_grp_mid", "side": "d" }
+          }
+        ]
+      },
+      {
+        "component": "comp-plate-s",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          {
+            "property": "txt-plate-s-1",
+            "source": {
+              "type": "plate_label",
+              "side": "s",
+              "value_s": "FSA",
+              "settings_key_s": "plate_s"
+            }
+          },
+          {
+            "property": "txt-plate-s-2",
+            "source": { "type": "plate_op", "side": "s" }
+          },
+          {
+            "property": "txt-plate-s-3",
+            "source": { "type": "plate_t0", "side": "s" }
+          },
+          {
+            "property": "txt-plate-s-4",
+            "source": { "type": "plate_grp_mid", "side": "s" }
+          }
+        ]
+      },
+      {
+        "component": "comp-weight-cg",
+        "sheet_type": "group",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-weight", "source": { "type": "assembly_mass" } },
+          { "property": "txt-cg-x", "source": { "type": "assembly_cg_x" } },
+          { "property": "txt-cg-y", "source": { "type": "assembly_cg_y" } },
+          { "property": "txt-cg-z", "source": { "type": "assembly_cg_z" } }
+        ]
+      }
+    ]
+  }
+}
