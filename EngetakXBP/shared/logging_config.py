@@ -24,7 +24,7 @@ from typing import Optional
 
 
 # Default configuration
-_DEFAULT_LOG_DIR = Path.home() / ".engetak" / "logs"
+_DEFAULT_LOG_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Engetak" / "EngetakXBP" / "logs"
 _DEFAULT_LOG_FILE = _DEFAULT_LOG_DIR / "engetak_xbp.log"
 _DEFAULT_LOG_LEVEL = logging.INFO
 _DEFAULT_FILE_LEVEL = logging.DEBUG
@@ -42,8 +42,8 @@ def setup_logging(
     Configure centralized logging for the application.
     
     Args:
-        log_dir: Directory to store log files. Defaults to ~/.engetak/logs
-        log_file: Path to log file. Defaults to ~/.engetak/logs/engetak_xbp.log
+        log_dir: Directory to store log files. Defaults to %LOCALAPPDATA%/Engetak/EngetakXBP/logs
+        log_file: Path to log file. Defaults to <log_dir>/engetak_xbp.log
         console_level: Log level for console output (default: INFO)
         file_level: Log level for file output (default: DEBUG)
         max_bytes: Maximum size of log file before rotation (default: 5 MB)
@@ -80,11 +80,12 @@ def setup_logging(
     date_format = "%Y-%m-%d %H:%M:%S"
     formatter = logging.Formatter(log_format, datefmt=date_format)
     
-    # Console handler (user-facing)
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(console_level)
-    console_handler.setFormatter(formatter)
-    root_logger.addHandler(console_handler)
+    # Console handler: so quando existe console (no .exe sem console, sys.stdout e None)
+    if sys.stdout is not None:
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(console_level)
+        console_handler.setFormatter(formatter)
+        root_logger.addHandler(console_handler)
     
     # File handler (with rotation)
     try:
@@ -92,6 +93,7 @@ def setup_logging(
             log_file,
             maxBytes=max_bytes,
             backupCount=backup_count,
+            encoding="utf-8",
         )
         file_handler.setLevel(file_level)
         file_handler.setFormatter(formatter)

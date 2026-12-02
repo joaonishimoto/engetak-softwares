@@ -1,4 +1,5 @@
 import tkinter as tk
+from version import APP_VERSION
 from tkinter import messagebox
 
 from colors import ACCENT, ALT, BG, BTN_NEG, FG, MUTED, ROW
@@ -9,7 +10,7 @@ class SoftwareChooserApp(tk.Tk):
 
     def __init__(self, payload, days_left, options):
         super().__init__()
-        self.title("ENGETAK XBP")
+        self.title(f"ENGETAK XBP {APP_VERSION}")
         self.configure(bg=BG)
         self.geometry("760x500")
         self.minsize(680, 460)

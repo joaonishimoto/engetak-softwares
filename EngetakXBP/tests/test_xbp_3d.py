@@ -106,3 +106,46 @@ def test_native_3d_window_constructs_with_xbp_profile(monkeypatch):
         assert "-DESCRICAO ITALIANO" in window._param_names
     finally:
         window.destroy()
+
+
+class _FakeProps:
+    def __init__(self):
+        self.values = {}
+
+    def Item(self, name):
+        if name not in self.values:
+            raise KeyError(name)
+        return SimpleNamespace(Value=self.values[name])
+
+    def CreateString(self, name, value):
+        self.values[name] = value
+
+
+def test_create_missing_parameters_only_touches_reference_product():
+    import engetak3d_parameters as module
+    reference = SimpleNamespace(UserRefProperties=_FakeProps(), Parameters=_FakeProps())
+    reference.UserRefProperties.values["-MATERIAL"] = "SAE 1020"
+    part = SimpleNamespace(ReferenceProduct=reference, UserRefProperties=_FakeProps(), Parameters=_FakeProps())
+    created = module.create_missing_user_parameters(part, ["-MATERIAL", "-RUGOSIDADE", "-TRAT. TERMICO"])
+    assert created == ["-RUGOSIDADE", "-TRAT. TERMICO"]
+    assert set(reference.UserRefProperties.values) == {"-MATERIAL", "-RUGOSIDADE", "-TRAT. TERMICO"}
+    assert part.UserRefProperties.values == {}
+
+
+def test_create_missing_parameters_has_no_save_or_close():
+    import inspect
+    import engetak3d_parameters as module
+    source = inspect.getsource(module.Engetak3DParametersApp._create_missing_parameters)
+    for forbidden in ("StartCommand", ".Save(", ".Close(", "ActiveDocument"):
+        assert forbidden not in source
+
+
+@pytest.mark.parametrize("name,prefix", [
+    ("26903646_M-040S10015WW-040D10015WW-ASS-A00-XBP.CATProduct", "26903646"),
+    ("ab12_M-040S10015WW-040D10015WW-ASS-A00-XBP.CATProduct", "AB12"),
+    ("OUTRO_M-qualquer.CATProduct", "OUTRO"),
+    ("281-ABC.CATProduct", "281"),
+])
+def test_header_prefix(name, prefix):
+    import engetak3d_parameters as module
+    assert module.derive_prefix(name) == prefix

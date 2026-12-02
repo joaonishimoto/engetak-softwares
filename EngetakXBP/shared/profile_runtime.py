@@ -1,4 +1,5 @@
 import base64
+import copy
 import json
 import math
 import threading
@@ -11,7 +12,7 @@ except Exception:
     _HAS_CRYPTO = False
 
 try:
-    from license_pubkey import PUBLIC_KEY_BYTES
+    from profile_pubkey import PUBLIC_KEY_BYTES
 except Exception:
     PUBLIC_KEY_BYTES = b""
 
@@ -120,21 +121,21 @@ def _validate_profile(profile: dict):
         for idx, item in enumerate(field_mappings, 1):
             if not str(item.get("property", "")).strip():
                 raise ProfileError(f"Perfil 2D field_mappings #{idx} sem property.")
-        source = item.get("source")
-        if not isinstance(source, dict):
-            raise ProfileError(f"Perfil 2D field_mappings #{idx} sem source.")
-        source_type = str(source.get("type", "")).strip()
-        if source_type not in ("param", "compose", "date_now", "front_view_scale"):
-            raise ProfileError(f"Perfil 2D field_mappings #{idx} com source.type invalido.")
-        if source_type == "param" and not str(source.get("param", "")).strip():
-            raise ProfileError(f"Perfil 2D field_mappings #{idx} param ausente.")
-        if source_type == "compose":
-            params = source.get("params")
-            if not isinstance(params, list) or len(params) < 2:
-                raise ProfileError(f"Perfil 2D field_mappings #{idx} compose.params invalido.")
-            for p_idx, param_name in enumerate(params, 1):
-                if not str(param_name).strip():
-                    raise ProfileError(f"Perfil 2D field_mappings #{idx} compose.params #{p_idx} invalido.")
+            source = item.get("source")
+            if not isinstance(source, dict):
+                raise ProfileError(f"Perfil 2D field_mappings #{idx} sem source.")
+            source_type = str(source.get("type", "")).strip()
+            if source_type not in ("param", "compose", "date_now", "front_view_scale"):
+                raise ProfileError(f"Perfil 2D field_mappings #{idx} com source.type invalido.")
+            if source_type == "param" and not str(source.get("param", "")).strip():
+                raise ProfileError(f"Perfil 2D field_mappings #{idx} param ausente.")
+            if source_type == "compose":
+                params = source.get("params")
+                if not isinstance(params, list) or len(params) < 2:
+                    raise ProfileError(f"Perfil 2D field_mappings #{idx} compose.params invalido.")
+                for p_idx, param_name in enumerate(params, 1):
+                    if not str(param_name).strip():
+                        raise ProfileError(f"Perfil 2D field_mappings #{idx} compose.params #{p_idx} invalido.")
 
 
 def _verify_token(token: str) -> dict:
@@ -176,8 +177,8 @@ def get_profile() -> dict:
     with _CACHE_LOCK:
         if _CACHE is None:
             _CACHE = _verify_token(PROFILE_TOKEN)
-        # Retorna cópia para evitar mutação acidental
-        return dict(_CACHE) if isinstance(_CACHE, dict) else _CACHE
+        # Retorna copia profunda para evitar mutacao acidental do cache
+        return copy.deepcopy(_CACHE)
 
 
 def get_profile_info() -> dict:

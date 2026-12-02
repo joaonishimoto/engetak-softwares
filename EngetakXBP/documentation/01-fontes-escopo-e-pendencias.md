@@ -126,3 +126,13 @@ estao aprovadas nem resolvidas por esta documentacao.
   do mapeamento 2D por verificacao automatizada de texto.
 - Nenhuma execucao ou homologacao CATIA realizada; nenhum comportamento novo
   foi testado, pois esta entrega e documental.
+
+## Pendencias resolvidas em 02/12/2026
+
+| Codigo | Decisao |
+| ------ | ------- |
+| P08 | A data continua fixa e configuravel (nao vira data atual automatica). Antes de gravar, o app mostra data e revisao e pede confirmacao |
+| P10 | Texto de operacao gripper aprovado com espaco: `OP070 D-S GRIPPER 02` |
+| P11 | Somente ZR usa o preenchimento de gripper; qualquer outro par de letras usa o padrao (T01, T02...) |
+| P12 | OS de 1 a 9 letras ou numeros; sufixo com quaisquer duas letras, igual nos lados D e S |
+| P20 | Licenca propria da XBP, por maquina e por produto (documentation/05-licencas.md) |

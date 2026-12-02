@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import engetak2d_formats as formats
-from xbp_naming import parse_xbp_name, resolve_name
+from xbp_naming import explain_xbp_name, parse_xbp_name, resolve_name
 
 
 def document_name(mode="DS", suffix="AF", item="ASS", operation="010"):
@@ -401,10 +401,140 @@ def test_only_zr_is_gripper():
 def test_prefix_accepts_up_to_9_letters_or_digits(prefix):
     parsed = parse_xbp_name(FEEDBACK_02.replace("26903646", prefix))
     assert parsed is not None
-    assert resolve_name("group_work_order", parsed) == prefix
+    assert resolve_name("group_work_order", parsed) == prefix.upper()
     piece = parse_xbp_name(FEEDBACK_02.replace("26903646", prefix).replace("ASS", "002"))
-    assert resolve_name("name_part_d", piece) == f"{prefix}P040D10019002"
+    assert resolve_name("name_part_d", piece) == f"{prefix.upper()}P040D10019002"
 
 
 def test_mixed_suffixes_between_sides_are_rejected():
     assert parse_xbp_name(FEEDBACK_02.replace("040D10015WW", "040D10015AF")) is None
+
+
+@pytest.mark.parametrize("name,reason", [
+    (FEEDBACK_02, ""),
+    (FEEDBACK_02 + ".CATProduct", ""),
+    (FEEDBACK_02.replace("26903646", "1234567890"), "1 a 9"),
+    (FEEDBACK_02.replace("_M-", "-"), "_M-"),
+    (FEEDBACK_02.replace("040D10015WW", "040D10015AF"), "sufixos diferentes"),
+    (FEEDBACK_02.replace("040D10015WW", "050D10015WW"), "operacao diferente"),
+    (FEEDBACK_02.replace("040S10015WW", "040S1001XWW"), "bloco S"),
+    (FEEDBACK_02.replace("040S10015WW", "040D10015WW"), "posicao errada"),
+    (FEEDBACK_02.replace("040S10015WW", "00000000000").replace("040D10015WW", "00000000000"), "zerados"),
+    (FEEDBACK_02 + ".stp", "extensao"),
+])
+def test_explain_xbp_name_matches_parser(name, reason):
+    explanation = explain_xbp_name(name)
+    assert (explanation == "") == (parse_xbp_name(name) is not None)
+    if reason:
+        assert reason in explanation
+
+
+def test_invalid_name_error_says_which_part_failed():
+    name = FEEDBACK_02.replace("040D10015WW", "040D10015AF")
+    with pytest.raises(ValueError, match="sufixos diferentes nos lados S \\(WW\\) e D \\(AF\\)"):
+        resolve_name("group_operation", parse_xbp_name(name), raw_name=name)
+
+
+def test_repeated_field_warnings_are_collapsed():
+    message = "Nome XBP invalido: sufixos diferentes."
+    warns = [f"comp-label-ass.txt-{i}: {message}" for i in range(13)] + ["Parametro -MASSA nao encontrado no 3D.", "a.b: outra"]
+    collapsed = formats._collapse_repeated_warnings(warns)
+    assert collapsed[0].startswith(message + " (13 campos: comp-label-ass.txt-0, comp-label-ass.txt-1")
+    assert collapsed[1:] == ["Parametro -MASSA nao encontrado no 3D.", "a.b: outra"]
+
+
+class _FakeSheet:
+    def __init__(self, name, fail_final=False):
+        self._name = name
+        self.fail_final = fail_final
+
+    @property
+    def Name(self):
+        return self._name
+
+    @Name.setter
+    def Name(self, value):
+        if self.fail_final and not value.startswith("__ENGETAK_TMP_") and value != self.original:
+            raise RuntimeError("nome travado")
+        self._name = value
+
+
+class _FakeSheets:
+    def __init__(self, sheets):
+        self._sheets = sheets
+        for sheet in sheets:
+            sheet.original = sheet.Name
+
+    def Item(self, index):
+        return self._sheets[index - 1]
+
+
+def _rename_app(sheets, infos):
+    from unittest.mock import Mock
+    return SimpleNamespace(_doc=SimpleNamespace(Sheets=_FakeSheets(sheets)), _sheets=infos, _log=Mock())
+
+
+def test_fiat_numbering_counts_only_recognized_sheets():
+    sheets = [_FakeSheet("Folha A"), _FakeSheet("Sem tipo"), _FakeSheet("Folha C")]
+    infos = [{"lin": 1, "name": "Folha A", "type": "CONJUNTO"},
+             {"lin": 2, "name": "Sem tipo", "type": "NAO_IDENTIFICADO"},
+             {"lin": 3, "name": "Folha C", "type": "PECA"}]
+    app = _rename_app(sheets, infos)
+    plan = formats._plan_fiat_renames(app._doc, infos)
+    assert [(lin, target) for lin, _old, target in plan] == [(1, "01_COMPL"), (3, "02_PARTI")]
+    assert formats.Engetak2DFormatsApp._rename_sheets_fiat(app, plan) == 2
+    assert [sheet.Name for sheet in sheets] == ["01_COMPL", "Sem tipo", "02_PARTI"]
+
+
+def test_failed_rename_restores_original_name():
+    sheets = [_FakeSheet("Folha A", fail_final=True)]
+    infos = [{"lin": 1, "name": "Folha A", "type": "CONJUNTO"}]
+    app = _rename_app(sheets, infos)
+    assert formats.Engetak2DFormatsApp._rename_sheets_fiat(app) == 0
+    assert sheets[0].Name == "Folha A"
+    assert infos[0]["name"] == "Folha A"
+
+
+def test_pull_confirmation_shows_dates_and_renames():
+    text = formats._pull_confirmation_text([(1, "Folha A", "01_COMPL")], {"date": "15.11.2026", "date_rev": ""})
+    assert "Data do desenho: 15.11.2026" in text
+    assert "Data de revisao: (vazia)" in text
+    assert "Folha A -> 01_COMPL" in text
+    assert "Nenhuma folha" in formats._pull_confirmation_text([], {"date": "x", "date_rev": "y"})
+
+
+def _fake_docs(*names):
+    docs = [SimpleNamespace(Name=name) for name in names]
+    return SimpleNamespace(Documents=SimpleNamespace(Count=len(docs), Item=lambda i: docs[i - 1])), docs
+
+
+def test_open_3d_lookup_prefers_exact_name():
+    app, docs = _fake_docs("G-ASS-A00-XBP.CATProduct", "G-ASS-A00-XBP_old.CATProduct")
+    assert formats._find_open_3d(app, "G-ASS-A00-XBP.CATProduct") is docs[0]
+
+
+def test_open_3d_lookup_refuses_ambiguous_partial_match():
+    app, _docs = _fake_docs("G-ASS-A00-XBP_v1.CATProduct", "G-ASS-A00-XBP_v2.CATProduct")
+    assert formats._find_open_3d(app, "G-ASS-A00-XBP.CATProduct") is None
+
+
+def test_open_3d_lookup_accepts_single_partial_match():
+    app, docs = _fake_docs("G-ASS-A00-XBP_v1.CATProduct", "Outro.CATPart")
+    assert formats._find_open_3d(app, "G-ASS-A00-XBP.CATProduct") is docs[0]
+
+
+def test_settings_live_in_localappdata_and_bad_json_is_settings_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    path = Path(formats._settings_path())
+    assert path.parent == tmp_path / "Engetak" / "EngetakXBP"
+    path.write_text("{quebrado", encoding="utf-8")
+    with pytest.raises(formats.SettingsError, match="JSON invalido"):
+        formats.reload_settings()
+    path.unlink()
+    formats.reload_settings()
+
+
+def test_invalid_date_message_is_in_portuguese(monkeypatch, tmp_path):
+    monkeypatch.setattr(formats, "_settings_path", lambda: str(tmp_path / "settings.json"))
+    with pytest.raises(ValueError, match="Use DD.MM.AAAA"):
+        formats.save_settings({"date": "2026-11-15"})

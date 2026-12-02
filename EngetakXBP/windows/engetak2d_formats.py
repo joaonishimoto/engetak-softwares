@@ -4,7 +4,9 @@ import os
 import re
 import sys
 import tempfile
+import logging
 import tkinter as tk
+from version import APP_VERSION
 from tkinter import messagebox, scrolledtext, ttk
 
 try:
@@ -119,6 +121,10 @@ _SETTINGS_DEFAULTS = {
 _SETTINGS = dict(_SETTINGS_DEFAULTS)
 
 
+class SettingsError(ValueError):
+    """Erro no arquivo de configuracoes do usuario (nao no perfil assinado)."""
+
+
 def _get_setting(key: str, default: str = "") -> str:
     """Retorna valor de configuracao ou o default fornecido."""
     val = str(_SETTINGS.get(key, "")).strip()
@@ -130,17 +136,34 @@ def reload_settings():
     _SETTINGS = dict(_SETTINGS_DEFAULTS)
     _SETTINGS.update(load_company_standard("format_2d_settings.json"))
     path = _settings_path()
+    if not os.path.isfile(path) and os.path.isfile(_legacy_settings_path()):
+        path = _legacy_settings_path()
     if os.path.isfile(path):
-        with open(path, encoding="utf-8-sig") as handle:
-            values = json.load(handle)
+        try:
+            with open(path, encoding="utf-8-sig") as handle:
+                values = json.load(handle)
+        except ValueError as exc:
+            raise SettingsError(f"Arquivo de configuracoes com JSON invalido ({path}): {exc}") from exc
         if not isinstance(values, dict):
-            raise ValueError("Configuracoes XBP devem ser um objeto JSON.")
+            raise SettingsError(f"Configuracoes XBP devem ser um objeto JSON ({path}).")
         _SETTINGS.update({key: str(value) for key, value in values.items() if key in _SETTINGS_DEFAULTS})
 
 
-def _settings_path():
+_LOGGER = logging.getLogger("engetakxbp.formatos2d")
+_SETTINGS_FILE = "engetakxbp_settings.json"
+
+
+def _legacy_settings_path():
+    """Local antigo (ao lado do .exe), lido apenas para migrar configuracoes existentes."""
     root = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(_HERE)
-    return os.path.join(root, "engetakxbp_settings.json")
+    return os.path.join(root, _SETTINGS_FILE)
+
+
+def _settings_path():
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    folder = os.path.join(base, "Engetak", "EngetakXBP")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, _SETTINGS_FILE)
 
 
 def save_settings(values):
@@ -148,7 +171,11 @@ def save_settings(values):
     settings.update({key: str(value).strip() for key, value in values.items() if key in _SETTINGS_DEFAULTS})
     for key in ("date", "date_rev"):
         if settings[key]:
-            datetime.datetime.strptime(settings[key], "%d.%m.%Y")
+            try:
+                datetime.datetime.strptime(settings[key], "%d.%m.%Y")
+            except ValueError:
+                label = "Data" if key == "date" else "Revisao"
+                raise ValueError(f"{label} invalida: '{settings[key]}'. Use DD.MM.AAAA, por exemplo 15.11.2026.") from None
     settings["project_type"] = "XBP"
     descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(_settings_path()), suffix=".tmp")
     try:
@@ -163,8 +190,21 @@ def save_settings(values):
 
 APP_PAD = 14
 
+SETTINGS_ERROR = ""
 try:
     reload_settings()
+except (SettingsError, OSError) as exc:
+    # Configuracao do usuario com problema: segue com os padroes da empresa e avisa.
+    _SETTINGS = dict(_SETTINGS_DEFAULTS)
+    try:
+        _SETTINGS.update(load_company_standard("format_2d_settings.json"))
+    except Exception:
+        pass
+    SETTINGS_ERROR = str(exc)
+except ValueError as exc:
+    SETTINGS_ERROR = str(exc)
+
+try:
     PROFILE_2D = get_format_2d_config()
     PROFILE_3D = get_parameter_3d_config()
     PROFILE_2D_ERROR = ""
@@ -462,10 +502,15 @@ def _find_open_3d(catia_app, hint: str):
             if _basename_no_ext(doc.Name) == target:
                 return doc
 
+        # Casamento parcial so e aceito quando ha UM unico candidato.
+        # Com dois ou mais (ex.: conjunto e peca, ou versao _old), nao adivinha.
+        partial = []
         for doc in docs:
             base = _basename_no_ext(doc.Name)
-            if target in base or base in target:
-                return doc
+            if target and (target in base or base in target):
+                partial.append(doc)
+        if len(partial) == 1:
+            return partial[0]
     except Exception:
         pass
     return None
@@ -603,64 +648,6 @@ def get_front_view_scale(sheet, view_name: str):
             f"Falha ao ler escala de '{str(target.Name)}'. "
             "Verifique as vistas na folha."
         )
-
-
-# ---------------------------------------------------------------------------
-# Parsing de nomes de documento 281
-# Padrao: {PREFIX}_M-{SEG_A}-{SEG_B}-{ITEM}_{TIPO}-{REV}
-# Cada segmento (nao-zero): C{OP}{LADO}{GRUPO}AF  onde LADO in D,S,Z
-# ---------------------------------------------------------------------------
-_281_DOC_RE = re.compile(
-    r'^(?P<prefix>.+?)_M-(?P<seg_a>[^-]+)-(?P<seg_b>[^-]+)-(?P<item>\d{3})_(?:PARTI|COMPL)-[A-Z]+$',
-    re.IGNORECASE,
-)
-_281_CODE_RE = re.compile(r'^C(?P<op>\d+)(?P<side>[DSZ])(?P<group>\d+)(?P<suffix>[A-Za-z]{2})$', re.IGNORECASE)
-_281_ZEROS_RE = re.compile(r'^0+$')
-
-
-def _parse_281_doc_name(raw_name: str):
-    """Parseia nome de documento 281 e retorna dict com tokens, ou None se invalido."""
-    name = os.path.splitext(str(raw_name).strip())[0]
-    m = _281_DOC_RE.match(name)
-    if not m:
-        return None
-    prefix = m.group("prefix")
-    if not prefix.upper().startswith("281"):
-        return None
-    codes = {}
-    for seg in (m.group("seg_a"), m.group("seg_b")):
-        if _281_ZEROS_RE.match(seg):
-            continue
-        cm = _281_CODE_RE.match(seg)
-        if cm:
-            side = cm.group("side").upper()
-            codes[side] = {"op": cm.group("op"), "group": cm.group("group"), "suffix": cm.group("suffix")}
-    return {
-        "prefix": prefix,
-        "item": m.group("item"),
-        "has_d": "D" in codes,
-        "has_s": "S" in codes,
-        "has_z": "Z" in codes,
-        "code_d": codes.get("D"),
-        "code_s": codes.get("S"),
-        "code_z": codes.get("Z"),
-    }
-
-
-# ---------------------------------------------------------------------------
-# Parsing de nomes de documento XBP
-# Padrao: {PREFIX}_M-{SEG_A}-{SEG_B}-{ITEM}-{REV}-{SUFIXO}
-# Cada segmento (nao-zero): {OP}{LADO}{GRUPO}{SUFIXO_2}  (sem C inicial)
-# ---------------------------------------------------------------------------
-_XBP_DOC_RE = re.compile(
-    r'^(?P<prefix>[^_]+?)_M-(?P<seg_a>[^-]+)-(?P<seg_b>[^-]+)-(?P<item>[A-Za-z0-9]+)-',
-    re.IGNORECASE,
-)
-_XBP_CODE_RE = re.compile(r'^(?P<op>\d+)(?P<side>[DSZ])(?P<group>\d+)(?P<suffix>[A-Za-z]{2})$', re.IGNORECASE)
-
-
-def _parse_xbp_doc_name(raw_name: str):
-    return parse_xbp_name(raw_name)
 
 
 def _parse_doc_name(raw_name: str):
@@ -1199,11 +1186,91 @@ def _list_roughness_instances(doc, sheet_idx: int):
     return names
 
 
+def _pull_confirmation_text(rename_plan, settings=None, max_lines: int = 8) -> str:
+    """Texto da confirmacao antes de gravar: datas configuradas e folhas que mudam de nome."""
+    settings = settings if settings is not None else _SETTINGS
+    date = str(settings.get("date", "")).strip() or "(vazia)"
+    date_rev = str(settings.get("date_rev", "")).strip() or "(vazia)"
+    lines = [
+        f"Data do desenho: {date}",
+        f"Data de revisao: {date_rev}",
+        "(para mudar, use Configuracoes)",
+        "",
+    ]
+    if rename_plan:
+        lines.append(f"{len(rename_plan)} folha(s) serao renomeadas:")
+        for _lin, current, target in rename_plan[:max_lines]:
+            lines.append(f"  {current} -> {target}")
+        if len(rename_plan) > max_lines:
+            lines.append(f"  ... e mais {len(rename_plan) - max_lines}")
+    else:
+        lines.append("Nenhuma folha precisa ser renomeada.")
+    lines += ["", "Os campos do desenho serao gravados. Salve o desenho antes, se quiser poder voltar.", "", "Continuar?"]
+    return "\n".join(lines)
+
+
+def _collapse_repeated_warnings(warns, min_repeat: int = 3) -> list:
+    """Junta avisos 'campo: mensagem' com a mesma mensagem em uma linha so.
+
+    Ex.: 13 campos com 'Nome XBP invalido...' viram
+    'Nome XBP invalido... (13 campos: comp-label-ass.txt-ass, ...)'.
+    """
+    groups = {}
+    order = []
+    for warn in warns:
+        text = str(warn)
+        field, sep, message = text.partition(": ")
+        key = message if sep and field and " " not in field.strip() else None
+        if key is None:
+            order.append(("raw", text))
+            continue
+        if key not in groups:
+            groups[key] = []
+            order.append(("group", key))
+        groups[key].append(field)
+    result = []
+    for kind, value in order:
+        if kind == "raw":
+            result.append(value)
+            continue
+        fields = groups[value]
+        if len(fields) >= min_repeat:
+            shown = ", ".join(fields[:3]) + (", ..." if len(fields) > 3 else "")
+            result.append(f"{value} ({len(fields)} campos: {shown})")
+        else:
+            result.extend(f"{field}: {value}" for field in fields)
+    return result
+
+
+def _plan_fiat_renames(doc, sheets, log=None) -> list:
+    """Lista (lin, nome_atual, nome_novo) das folhas que mudam de nome no padrao FIAT."""
+    plan = []
+    seq = 0
+    for sheet_info in sheets:
+        sheet_type = str(sheet_info.get("type", "")).strip().upper()
+        if sheet_type not in _SHEET_TYPES:
+            if log is not None:
+                log("WARN", f"Folha {sheet_info.get('name', '')!r} sem tipo reconhecido; nome preservado.")
+            continue
+        seq += 1
+        suffix = "COMPL" if sheet_type == "CONJUNTO" else "PARTI"
+        target_name = f"{seq:02d}_{suffix}"
+        try:
+            current_name = str(doc.Sheets.Item(int(sheet_info["lin"])).Name).strip()
+        except Exception:
+            continue
+        if current_name.upper() == "DETAIL":
+            continue
+        if current_name != target_name:
+            plan.append((int(sheet_info["lin"]), current_name, target_name))
+    return plan
+
+
 class Engetak2DFormatsApp(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        self.title("EngetakXBP - Formatos 2D")
+        self.title(f"EngetakXBP {APP_VERSION} - Formatos 2D")
         self.configure(bg=BG)
         self.geometry("1120x720")
         self.minsize(860, 580)
@@ -1519,6 +1586,7 @@ class Engetak2DFormatsApp(tk.Tk):
         self._lbl_err.config(text=f"Divergencias: {self._count_err}")
 
     def _log(self, level: str, message: str):
+        _LOGGER.log({"ERRO": logging.ERROR, "WARN": logging.WARNING}.get(level, logging.INFO), message)
         # Durante o processamento de folha, armazena em buffer (nao exibe campo a campo)
         if self._sheet_log_buffer is not None:
             if level in ("WARN", "ERRO"):
@@ -2254,6 +2322,9 @@ class Engetak2DFormatsApp(tk.Tk):
                 self._log("ERRO", f"Perfil 2D invalido: {PROFILE_2D_ERROR}")
                 return
 
+            if SETTINGS_ERROR:
+                self._log("WARN", f"Configuracoes do usuario ignoradas, usando os padroes da empresa. {SETTINGS_ERROR}")
+
             if not HAS_COM:
                 self._set_status("pywin32 nao instalado.", ERR)
                 self._log("ERRO", "pywin32 nao instalado. Execute: pip install pywin32")
@@ -2449,60 +2520,44 @@ class Engetak2DFormatsApp(tk.Tk):
             filtered.append(msg)
         return filtered
 
-    def _rename_sheets_fiat(self) -> int:
+    def _rename_sheets_fiat(self, plan=None) -> int:
         """Renomeia folhas no padrao FIAT: XX_COMPL (grupo) e XX_PARTI (peca/oxicorte).
 
         Regras:
         - CONJUNTO -> COMPL
         - PECA e OXICORTE -> PARTI
-        - numeracao sequencial inicia em 01 conforme a ordem atual das folhas validas
+        - numeracao sequencial inicia em 01 e conta so as folhas reconhecidas
         - nunca renomeia a folha DETAIL
+        - se a troca final falhar, a folha volta ao nome original
         """
         if self._doc is None or not self._sheets:
             return 0
-
-        rename_plan = []
-        for seq, sheet_info in enumerate(self._sheets, 1):
-            sheet_type = str(sheet_info.get("type", "")).strip().upper()
-            if sheet_type not in _SHEET_TYPES:
-                self._log("WARN", f"Folha {sheet_info.get('name', seq)!r} sem tipo reconhecido; nome preservado.")
-                continue
-            suffix = "COMPL" if sheet_type == "CONJUNTO" else "PARTI"
-            target_name = f"{seq:02d}_{suffix}"
-
-            try:
-                sheet = self._doc.Sheets.Item(int(sheet_info["lin"]))
-                current_name = str(sheet.Name).strip()
-            except Exception:
-                continue
-
-            if current_name.upper() == "DETAIL":
-                continue
-
-            if current_name != target_name:
-                rename_plan.append((int(sheet_info["lin"]), target_name))
-
+        rename_plan = plan if plan is not None else _plan_fiat_renames(self._doc, self._sheets, self._log)
         if not rename_plan:
             return 0
 
         # Fase 1: move para nomes temporarios para evitar conflito de nomes.
         temp_plan = []
-        for idx, (lin, target_name) in enumerate(rename_plan, 1):
+        for idx, (lin, original_name, target_name) in enumerate(rename_plan, 1):
             temp_name = f"__ENGETAK_TMP_{lin}_{idx}__"
             try:
                 self._doc.Sheets.Item(lin).Name = temp_name
-                temp_plan.append((lin, temp_name, target_name))
-            except Exception:
-                continue
+                temp_plan.append((lin, original_name, target_name))
+            except Exception as exc:
+                self._log("WARN", f"Folha {original_name!r} nao pode ser renomeada: {exc}")
 
-        # Fase 2: aplica os nomes finais.
+        # Fase 2: aplica os nomes finais; em falha, devolve o nome original.
         renamed = 0
-        for lin, _temp_name, target_name in temp_plan:
+        for lin, original_name, target_name in temp_plan:
             try:
                 self._doc.Sheets.Item(lin).Name = target_name
                 renamed += 1
-            except Exception:
-                continue
+            except Exception as exc:
+                try:
+                    self._doc.Sheets.Item(lin).Name = original_name
+                except Exception:
+                    pass
+                self._log("WARN", f"Folha {original_name!r} manteve o nome original: {exc}")
 
         # Atualiza cache local com os nomes atuais das folhas.
         for sheet_info in self._sheets:
@@ -2561,7 +2616,7 @@ class Engetak2DFormatsApp(tk.Tk):
             messagebox.showinfo("EngetakXBP", "Nenhuma folha valida para processar.")
             return
 
-        # Define tipo de projeto como 281 (padrão)
+        # Projeto fixo: XBP
         global _RUNTIME_PROJECT_TYPE
         _RUNTIME_PROJECT_TYPE = "XBP"
 
@@ -2579,7 +2634,12 @@ class Engetak2DFormatsApp(tk.Tk):
 
             self._3d_params_cache = {}
             group_context = self._classify_all_sheets()
-            renamed_count = self._rename_sheets_fiat()
+            rename_plan = _plan_fiat_renames(self._doc, self._sheets)
+            if not messagebox.askyesno("EngetakXBP", _pull_confirmation_text(rename_plan), parent=self):
+                self._end_busy()
+                self._set_status("Puxar 3D cancelado. Nada foi alterado.", WARN)
+                return
+            renamed_count = self._rename_sheets_fiat(rename_plan)
 
             total = len(self._sheets)
             n_conj = sum(1 for s in self._sheets if str(s.get("type", "")).upper() == "CONJUNTO")
@@ -2618,6 +2678,7 @@ class Engetak2DFormatsApp(tk.Tk):
 
                         warns = [m for _, m in self._sheet_log_buffer]
                         warns = self._filter_expected_warnings(summary, warns)
+                        warns = _collapse_repeated_warnings(warns)
                         self._log_sheet_result(sname, summary, warns, sheet_pos=sheet_pos, total=total)
                         processed += 1
                     except Exception as exc:
@@ -2951,7 +3012,7 @@ class Engetak2DFormatsApp(tk.Tk):
                     raise RuntimeError(f"[{sheet_name}] Grupo 3D nao localizado para o campo {source_type}.")
             else:
                 name = str(doc3d.Name) if doc3d is not None else ""
-            return resolve_name(source_type, parse_xbp_name(name), str(source.get("side", "d")), _SETTINGS)
+            return resolve_name(source_type, parse_xbp_name(name), str(source.get("side", "d")), _SETTINGS, raw_name=name)
 
         if source_type == "literal":
             settings_key = source.get("settings_key", "")
@@ -3012,211 +3073,6 @@ class Engetak2DFormatsApp(tk.Tk):
             if val is None:
                 raise RuntimeError(f"[{sheet_name}] Parametro {param_name} nao encontrado no 3D.")
             return str(val).strip()
-
-        if source_type == "group_operation":
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None and group_context:
-                doc_name = group_context["doc_name"]
-                parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-            op = ""
-            group_first = "0"
-            for key in ("code_d", "code_s", "code_z"):
-                c = parsed.get(key)
-                if c:
-                    op = c["op"]
-                    group_first = c["group"][0] if c["group"] else "0"
-                    break
-            if parsed["has_d"] and parsed["has_s"]:
-                sides = "D-S"
-            elif parsed["has_d"]:
-                sides = "D"
-            elif parsed["has_s"]:
-                sides = "S"
-            elif parsed["has_z"]:
-                sides = "Z"
-            else:
-                sides = ""
-            return f"OP{op} {sides} T0{group_first}"
-
-        if source_type == "group_ass":
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None and group_context:
-                doc_name = group_context["doc_name"]
-                parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-            group_mid = ""
-            for key in ("code_d", "code_s", "code_z"):
-                c = parsed.get(key)
-                if c:
-                    g = c["group"]
-                    group_mid = g[1:4] if len(g) >= 4 else g[1:]
-                    break
-            if parsed["has_d"] and parsed["has_s"]:
-                sides = "D-S"
-            elif parsed["has_d"]:
-                sides = "D"
-            elif parsed["has_s"]:
-                sides = "S"
-            elif parsed["has_z"]:
-                sides = "Z"
-            else:
-                sides = ""
-            return f"CONJUNTO {group_mid} {sides}"
-
-        if source_type == "group_work_order":
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            if not _parse_doc_name(doc_name) and group_context:
-                doc_name = group_context["doc_name"]
-            base = os.path.splitext(doc_name.strip())[0]
-            sep = "_M-"
-            idx = base.find(sep)
-            if idx < 0:
-                self._log("WARN", "Nome do documento 3D sem separador _M- \u2014 campo nao preenchido.")
-                return ""
-            return base[:idx]
-
-        if source_type in ("name_m_ass_d", "name_m_ass_s"):
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-            project = parsed.get("project", "281")
-            if source_type == "name_m_ass_d":
-                code = parsed.get("code_d") or (parsed.get("code_z") if parsed["has_z"] else None)
-            else:  # name_m_ass_s
-                code = parsed.get("code_s")
-            if not code:
-                return ""
-            op = code["op"]
-            g = code["group"]
-            side = "D" if source_type == "name_m_ass_d" and parsed["has_d"] else \
-                   "Z" if source_type == "name_m_ass_d" and parsed["has_z"] else \
-                   "S" if source_type == "name_m_ass_s" else ""
-            if not side:
-                return ""
-            if project == "281":
-                item = parsed["item"]
-            else:  # XBP: item e 'ASS', substitui por '000'
-                item = "000"
-            suffix = code.get("suffix", "AF")
-            rebuilt = g[0] + item + g[-1]
-            return f"C{op}{side}{rebuilt}{suffix}"
-
-        if source_type in ("name_ass_d", "name_ass_s"):
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-            project = parsed.get("project", "281")
-            if source_type == "name_ass_d":
-                code = parsed.get("code_d") or (parsed.get("code_z") if parsed["has_z"] else None)
-                side = "D" if parsed["has_d"] else ("Z" if parsed["has_z"] else "")
-            else:  # name_ass_s
-                code = parsed.get("code_s")
-                side = "S" if parsed["has_s"] else ""
-            if not code or not side:
-                return ""
-            suffix = code.get("suffix", "AF")
-            return f"C{code['op']}{side}{code['group']}{suffix}"
-
-        if source_type in ("name_part_d", "name_part_s"):
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-
-            def _group_for_part_name(group_code: str) -> str:
-                g = str(group_code or "")
-                # Regra de negocio: nos campos txt-name-part-d/s, o ultimo digito
-                # do grupo deve sair como 9 no lugar de 5.
-                if g.endswith("5"):
-                    return g[:-1] + "9"
-                return g
-
-            prefix = parsed["prefix"]
-            item = parsed["item"]
-            if source_type == "name_part_d":
-                if parsed["has_d"]:
-                    c = parsed["code_d"]
-                    group_for_name = _group_for_part_name(c["group"])
-                    return f"{prefix}P{c['op']}D{group_for_name}{item}"
-                if parsed["has_z"]:
-                    c = parsed["code_z"]
-                    group_for_name = _group_for_part_name(c["group"])
-                    return f"{prefix}P{c['op']}Z{group_for_name}{item}"
-                return ""
-            else:  # name_part_s
-                if parsed["has_s"]:
-                    c = parsed["code_s"]
-                    group_for_name = _group_for_part_name(c["group"])
-                    return f"{prefix}P{c['op']}S{group_for_name}{item}"
-                return ""
-
-        if source_type in ("plate_label", "plate_op", "plate_t0", "plate_grp_mid"):
-            try:
-                doc_name = str(doc3d.Name) if doc3d is not None else ""
-            except Exception:
-                doc_name = ""
-            parsed = _parse_doc_name(doc_name)
-            if parsed is None:
-                self._log("WARN", "Formato do nome 3D nao reconhecido \u2014 campo nao preenchido.")
-                return ""
-            side_param = str(source.get("side", "d")).lower()
-            if side_param == "d":
-                code = parsed.get("code_d") or (parsed.get("code_z") if parsed["has_z"] else None)
-                actual_side = "D" if parsed["has_d"] else ("Z" if parsed["has_z"] else None)
-            else:  # s
-                code = parsed.get("code_s")
-                actual_side = "S" if parsed["has_s"] else None
-            if source_type == "plate_label":
-                if actual_side == "D":
-                    key = source.get("settings_key_d", "")
-                    return _get_setting(key, str(source.get("value_d", ""))) if key else str(source.get("value_d", ""))
-                if actual_side == "Z":
-                    key = source.get("settings_key_z", "")
-                    return _get_setting(key, str(source.get("value_z", ""))) if key else str(source.get("value_z", ""))
-                if actual_side == "S":
-                    key = source.get("settings_key_s", "")
-                    return _get_setting(key, str(source.get("value_s", ""))) if key else str(source.get("value_s", ""))
-                return ""
-            if not code or not actual_side:
-                return ""
-            op = code["op"]
-            g = code["group"]
-            if source_type == "plate_op":
-                return op
-            if source_type == "plate_t0":
-                return f"T0{g[0]}"
-            if source_type == "plate_grp_mid":
-                return g[1:4] if len(g) >= 4 else g[1:]
 
         if source_type in ("assembly_mass", "assembly_cg_x", "assembly_cg_y", "assembly_cg_z"):
             if not group_context and (doc3d is None or not str(doc3d.Name).lower().endswith(".catproduct")):

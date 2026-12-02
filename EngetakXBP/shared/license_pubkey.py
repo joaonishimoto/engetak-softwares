@@ -1,3 +1,4 @@
-# Chave publica Ed25519 da suite EngetakXBP.
-# Gerada por _license_keygen.py. Nao editar a mao.
-PUBLIC_KEY_BYTES = b'i\xad*\x83\x02\x8b\x86\xd9\x1c \xf8\t\xe9\xcd\xf0O\x83^\xe5}\xd0BV\nF@%\xe6\xdf\xfe\xa5e'
+# Chave publica Ed25519 das LICENCAS da EngetakXBP (par exclusivo, criado em 02/12/2026).
+# A chave privada correspondente NUNCA entra no repositorio nem no .exe.
+# Nao editar a mao.
+PUBLIC_KEY_BYTES = b'\xdc\xc6\xfdO\x13\x1b\xe1\x0e\x1c+\x98\x9e\x97M\xee\xedj\x1c\x0b\x05\x8fw\x82NF\xcd\xaa\xb6\x86\x80\xc1V'

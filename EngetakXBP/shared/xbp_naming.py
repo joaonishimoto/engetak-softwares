@@ -46,15 +46,59 @@ def parse_xbp_name(raw_name):
         if any(left[key] != right[key] for key in ("op", "index", "assembly_group", "marker", "suffix")):
             return None
     return {
-        "prefix": match["prefix"], "item": match["item"].upper(), "project": "XBP",
+        "prefix": match["prefix"].upper(), "item": match["item"].upper(), "project": "XBP",
         "has_d": "D" in codes, "has_s": "S" in codes, "has_z": "Z" in codes,
         "code_d": codes.get("D"), "code_s": codes.get("S"), "code_z": codes.get("Z"),
     }
 
 
-def resolve_name(source_type, parsed, side="d", settings=None):
+def explain_xbp_name(raw_name):
+    """Explica por que um nome nao e um nome XBP valido. Retorna "" quando e valido."""
+    name = os.path.basename(str(raw_name or "").strip())
+    if not name:
+        return "documento 3D sem nome"
+    base, extension = os.path.splitext(name)
+    if extension:
+        if extension.lower() not in (".catpart", ".catproduct", ".catdrawing"):
+            return f"extensao {extension} nao suportada"
+        name = base
+    match = _DOCUMENT.fullmatch(name)
+    if match is None:
+        prefix = name.split("_", 1)[0]
+        if "_M-" not in name:
+            return "falta o separador _M- depois da OS"
+        if not re.fullmatch(r"[A-Z0-9]{1,9}", prefix, re.IGNORECASE):
+            return f"OS '{prefix}' deve ter de 1 a 9 letras ou numeros"
+        return "formato esperado OS_M-BLOCO_S-BLOCO_D-ITEM-REVISAO-FINAL (ex.: 26903646_M-040S10015WW-040D10015WW-ASS-A00-XBP)"
+    blocks = {}
+    for label, segment, allowed in (("S", match["left"], {"S"}), ("D/Z", match["right"], {"D", "Z"})):
+        if segment == "00000000000":
+            continue
+        code_match = _CODE.fullmatch(segment)
+        if code_match is None:
+            return f"bloco {label} '{segment}' fora do padrao OOO{label[0]}IGGG5LL (operacao, lado, indice, grupo, 5 e duas letras)"
+        if code_match["side"].upper() not in allowed:
+            return f"bloco {label} '{segment}' com lado {code_match['side'].upper()} na posicao errada"
+        blocks[code_match["side"].upper()] = {key: value.upper() for key, value in code_match.groupdict().items()}
+    if not blocks:
+        return "os dois blocos estao zerados"
+    if "Z" in blocks and "S" in blocks:
+        return "lado Z nao pode ser usado junto com lado S"
+    if len(blocks) == 2:
+        left, right = blocks["S"], blocks["D"]
+        if left["suffix"] != right["suffix"]:
+            return f"sufixos diferentes nos lados S ({left['suffix']}) e D ({right['suffix']})"
+        for key, label in (("op", "operacao"), ("index", "indice"), ("assembly_group", "grupo")):
+            if left[key] != right[key]:
+                return f"{label} diferente nos lados S ({left[key]}) e D ({right[key]})"
+    return ""
+
+
+def resolve_name(source_type, parsed, side="d", settings=None, raw_name=None):
     if parsed is None:
-        raise ValueError("Nome XBP invalido ou tipo de dispositivo nao suportado.")
+        reason = explain_xbp_name(raw_name) if raw_name is not None else ""
+        detail = f": {reason}" if reason else ""
+        raise ValueError(f"Nome XBP invalido{detail}.")
     settings = settings or {}
     if source_type in GROUP_SOURCES and parsed["item"] != "ASS":
         raise ValueError("Campo de conjunto exige nome do grupo ASS, nao nome de peca.")
