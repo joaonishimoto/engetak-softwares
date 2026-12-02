@@ -55,7 +55,7 @@ Executar no diretorio deste aplicativo:
 
 ```powershell
 py -m pip install -r requirements.txt
-py -m pip install pytest pytest-timeout
+py -m pip install -r requirements-dev.txt
 py -m pytest tests -q
 py -m compileall -q app.py shared windows
 ```
@@ -68,8 +68,10 @@ instalado, registrado e aberto, com copias dos documentos de homologacao.
 
 Os defaults da gerencia estao em
 [company_standard/format_2d_settings.json](company_standard/format_2d_settings.json).
-A janela Configuracoes salva ajustes em `engetakxbp_settings.json` na pasta
-da XBP, sem carregar os ajustes da Next. Data e revisao sao independentes.
+A janela Configuracoes salva ajustes em
+`%LOCALAPPDATA%\Engetak\EngetakXBP\engetakxbp_settings.json` (versoes antigas
+gravavam ao lado do .exe; esse arquivo e lido uma vez para migrar). Data e
+revisao sao independentes e aparecem na confirmacao antes de gravar o desenho.
 
 Aplicar Materiais e um aplicativo separado, documentado em
 [EngetakMateriais](../EngetakMateriais/README.md). Nao integra o launcher
@@ -93,12 +95,17 @@ Arquivo: [dist/EngetakXBP.exe](dist/EngetakXBP.exe), Windows x64, aproximadament
 Pode ser levado sozinho para uma pasta na estacao de teste; nao exige
 Python instalado. O CATIA continua obrigatorio para os modulos 3D/2D.
 
-O perfil XBP assinado e os defaults JSON estao incluidos. As alteracoes feitas
-em Configuracoes sao salvas ao lado do EXE; a pasta deve permitir escrita.
+O perfil XBP assinado e os defaults JSON estao incluidos. Configuracoes, licenca
+e logs ficam em `%LOCALAPPDATA%\Engetak\EngetakXBP`.
 Nao foram incluidos chaves privadas, emissores nem a licenca salva nesta maquina.
 Em outra estacao sera solicitada uma licenca valida para ativacao.
 
-Para recompilar, executar [build.bat](build.bat). A configuracao esta em
+Licencas: cada estacao precisa de uma licenca emitida para o codigo da
+maquina. Veja [documentation/05-licencas.md](documentation/05-licencas.md).
+Historico: [CHANGELOG.md](CHANGELOG.md).
+
+O .exe oficial e gerado pelo GitHub Actions (workflow `build-engetakxbp.yml`).
+Para recompilar localmente, executar [build.bat](build.bat). A configuracao esta em
 [EngetakXBP.spec](EngetakXBP.spec), com lista explicita de recursos e validacao
 previa do perfil assinado. Nao distribuir a pasta do projeto nem ferramentas
 de assinatura; para homologacao, usar somente o EXE.

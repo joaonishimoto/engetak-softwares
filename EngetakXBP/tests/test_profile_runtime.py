@@ -89,6 +89,37 @@ def test_native_launcher_has_xbp_title(monkeypatch):
     try:
         window.withdraw()
         window.update_idletasks()
-        assert window.title() == "ENGETAK XBP"
+        assert window.title().startswith("ENGETAK XBP")
     finally:
         window.destroy()
+
+
+def _profile_with_field_mappings(field_mappings):
+    import json
+    from pathlib import Path
+    profile = json.loads((Path(__file__).parents[1] / "shared/profile_source.json").read_text(encoding="utf-8-sig"))
+    profile["format_2d"]["field_mappings"] = field_mappings
+    return profile
+
+
+def test_every_field_mapping_is_validated_not_only_the_last():
+    import pytest
+    import profile_runtime
+    bad_first = [
+        {"property": "a", "source": {"type": "invalido"}},
+        {"property": "b", "source": {"type": "param", "param": "-X"}},
+    ]
+    with pytest.raises(profile_runtime.ProfileError, match="#1 com source.type invalido"):
+        profile_runtime._validate_profile(_profile_with_field_mappings(bad_first))
+
+
+def test_empty_field_mappings_with_component_mappings_is_accepted():
+    import profile_runtime
+    profile_runtime._validate_profile(_profile_with_field_mappings([]))
+
+
+def test_profile_copy_is_deep():
+    import profile_runtime
+    profile = profile_runtime.get_profile()
+    profile["format_2d"]["scale_view_name"] = "alterado"
+    assert profile_runtime.get_profile()["format_2d"]["scale_view_name"] != "alterado"

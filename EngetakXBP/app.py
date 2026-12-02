@@ -13,11 +13,13 @@ for _path in (
         sys.path.insert(0, _path)
 
 # Initialize logging infrastructure
-from shared.logging_config import get_logger, setup_logging
+from logging_config import get_log_file_path, get_logger, setup_logging
 
 setup_logging()
 logger = get_logger(__name__)
-logger.info("=== EngetakXBP iniciando ===")
+from version import APP_VERSION
+
+logger.info("=== EngetakXBP %s iniciando ===", APP_VERSION)
 
 import licensing
 from tkinter import messagebox
@@ -37,7 +39,11 @@ def main():
         messagebox.showerror("EngetakXBP", f"Inicializacao bloqueada.\n\n{exc}\n\nInstale um perfil XBP assinado pela autoridade autorizada.")
         return
     logger.info("Validando licenca local.")
-    payload, days_left = licensing.require_license(parent=None)
+    try:
+        payload, days_left = licensing.require_license(parent=None)
+    except SystemExit:
+        logger.info("Ativacao cancelada pelo usuario.")
+        raise
     logger.info("Licenca validada; criando launcher.")
     chooser = SoftwareChooserApp(
         payload,
@@ -63,4 +69,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        logger.exception("Erro inesperado na inicializacao.")
+        try:
+            messagebox.showerror("EngetakXBP", "Erro inesperado. Detalhes no log:\n" + str(get_log_file_path()))
+        except Exception:
+            pass
+        raise

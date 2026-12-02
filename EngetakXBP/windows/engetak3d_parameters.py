@@ -1,6 +1,8 @@
 import os
 import sys
+import logging
 import tkinter as tk
+from version import APP_VERSION
 from tkinter import messagebox, ttk
 
 try:
@@ -26,6 +28,9 @@ import licensing
 from profile_runtime import ProfileError, get_parameter_3d_config, get_profile_info
 from standard_loader import load_company_standard, surface_label, welded_surface
 from catia_errors import _get_catia_safe, _get_active_document, _validate_document_type, CATIAError
+from xbp_naming import parse_xbp_name
+
+_LOGGER = logging.getLogger("engetakxbp.parametros3d")
 
 ROW_H = 30
 HDR_H = 32
@@ -145,7 +150,13 @@ def _format_roughness_value(base: str, selected):
 
 
 def derive_prefix(doc_name: str) -> str:
+    """OS do nome XBP (parte antes de _M-). Para outros nomes, o trecho antes do primeiro '-'."""
+    parsed = parse_xbp_name(doc_name)
+    if parsed is not None:
+        return parsed["prefix"]
     base = doc_name.rsplit(".", 1)[0]
+    if "_M-" in base:
+        return base.split("_M-", 1)[0]
     dash = base.find("-")
     return base[:dash] if dash > 0 else base
 
@@ -223,11 +234,35 @@ def catia_set_or_create(obj, param: str, value: str):
     raise RuntimeError(f"Parametro '{param}' nao encontrado para escrita/criacao.")
 
 
+def create_missing_user_parameters(part, param_names):
+    """Cria parametros de texto ausentes direto na referencia da peca.
+
+    Nao abre janelas, nao salva e nao fecha documentos: so altera a sessao do CATIA.
+    Retorna a lista de parametros criados.
+    """
+    try:
+        reference = part.ReferenceProduct
+    except Exception:
+        reference = part
+    created = []
+    for param in param_names:
+        if catia_exists(part, param):
+            continue
+        reference.UserRefProperties.CreateString(param, "")
+        created.append(param)
+    if not created:
+        return created
+    still_missing = [param for param in created if not catia_exists(part, param)]
+    if still_missing:
+        raise RuntimeError("Parametros nao criados: " + ", ".join(still_missing))
+    return created
+
+
 class Engetak3DParametersApp(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        self.title("EngetakXBP - Parametros 3D")
+        self.title(f"EngetakXBP {APP_VERSION} - Parametros 3D")
         self.configure(bg=BG)
         self.geometry("1320x720")
         self.minsize(980, 580)
@@ -1447,51 +1482,29 @@ class Engetak3DParametersApp(tk.Tk):
 
         errors = []
         processed = 0
-        main_doc = self._doc
         self._begin_busy("Criando parametros nas pecas...", determinate=True, maximum=len(todo))
         try:
             for idx, (part_name, part, missing) in enumerate(todo, start=1):
                 self._step_busy(idx - 1, f"Criando parametros: {idx}/{len(todo)} - {part_name}")
                 try:
-                    selection = main_doc.Selection
-                    selection.Clear()
-                    selection.Add(part)
-                    self._catia.StartCommand("Open in New Window")
-
-                    part_doc = self._catia.ActiveDocument
-                    product = part_doc.Product
-                    for ci in missing:
-                        param = self._param_names[ci]
-                        if not catia_exists(product, param):
-                            product.UserRefProperties.CreateString(param, "")
-
-                    product.Update()
-                    part_doc.Save()
-                    part_doc.Close()
-                    main_doc.Activate()
+                    create_missing_user_parameters(part, [self._param_names[ci] for ci in missing])
                     processed += 1
                 except Exception as exc:
+                    _LOGGER.exception("Falha ao criar parametros em %s", part_name)
                     errors.append(f"{part_name}: {exc}")
-                    try:
-                        self._catia.ActiveDocument.Close()
-                    except Exception:
-                        pass
-                    try:
-                        main_doc.Activate()
-                    except Exception:
-                        pass
                 finally:
                     self._step_busy(idx)
             self._refresh_view()
         finally:
             self._end_busy()
 
+        save_hint = "\n\nOs parametros foram criados na sessao do CATIA. Salve o conjunto (Arquivo > Gerenciamento de salvamento) para gravar as pecas."
         if errors:
-            messagebox.showwarning("EngetakXBP", f"{processed} peca(s) processada(s).\n\n" + "\n".join(errors))
+            messagebox.showwarning("EngetakXBP", f"{processed} peca(s) processada(s).\n\n" + "\n".join(errors) + save_hint)
             self._set_status(f"Criacao concluida com {len(errors)} erro(s).", WARN)
         else:
-            messagebox.showinfo("EngetakXBP", f"Parametros criados em {processed} peca(s).")
-            self._set_status(f"Parametros criados em {processed} peca(s).", OK_CLR)
+            messagebox.showinfo("EngetakXBP", f"Parametros criados em {processed} peca(s)." + save_hint)
+            self._set_status(f"Parametros criados em {processed} peca(s). Salve o conjunto no CATIA.", OK_CLR)
 
     def _apply_changes(self):
         if self._is_busy:
@@ -1543,7 +1556,7 @@ class Engetak3DParametersApp(tk.Tk):
             return
 
         total_ops = len(group_diffs) + len(diffs)
-        if not messagebox.askyesno("EngetakXBP", f"Salvar {total_ops} alteracao(oes) no CATIA?"):
+        if not messagebox.askyesno("EngetakXBP", f"Aplicar {total_ops} alteracao(oes) no CATIA?\n\nDepois, salve o conjunto no CATIA para gravar em disco."):
             return
 
         saved = 0
@@ -1585,12 +1598,13 @@ class Engetak3DParametersApp(tk.Tk):
             self._end_busy()
 
         if errors:
-            messagebox.showwarning("EngetakXBP", f"{saved} alteracao(oes) salva(s).\n\n" + "\n".join(errors))
+            messagebox.showwarning("EngetakXBP", f"{saved} alteracao(oes) aplicada(s).\n\n" + "\n".join(errors) + "\n\nSalve o conjunto para gravar em disco.")
         else:
-            messagebox.showinfo("EngetakXBP", f"{saved} alteracao(oes) salva(s) com sucesso.")
+            messagebox.showinfo("EngetakXBP", f"{saved} alteracao(oes) aplicada(s) no CATIA.\n\nSalve o conjunto para gravar em disco.")
         self._set_status(f"{saved} alteracao(oes) aplicada(s).", OK_CLR if not errors else WARN)
 
     def _show_error(self, message: str):
+        _LOGGER.error(message)
         self._clear_grid_host()
         for child in self._group_frame.winfo_children():
             child.destroy()
