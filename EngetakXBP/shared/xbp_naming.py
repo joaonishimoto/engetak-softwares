@@ -12,7 +12,7 @@ _CODE = re.compile(
 
 GROUP_SOURCES = frozenset({
     "group_operation", "group_ass", "group_work_order", "name_m_ass_d", "name_m_ass_s",
-    "name_ass_d", "name_ass_s", "plate_label", "plate_op", "plate_t0", "plate_grp_mid",
+    "name_ass_d", "name_ass_s", "name_cut_d", "name_cut_s", "plate_label", "plate_op", "plate_t0", "plate_grp_mid",
 })
 NAME_SOURCES = GROUP_SOURCES | {"name_part_d", "name_part_s"}
 
@@ -117,6 +117,10 @@ def resolve_name(source_type, parsed, side="d", settings=None, raw_name=None):
     code = parsed["code_s"] if destination == "s" else parsed["code_d"] or parsed["code_z"]
     if code is None:
         return ""
+    if source_type.startswith("name_cut"):
+        # Folha de oxicorte/laser/agua: le o nome do CONJUNTO, 'P' e '9' fixos.
+        # O final (numero da peca) fica para o projetista preencher.
+        return f"{parsed['prefix']}P{code['op']}{code['side']}{code['index']}{code['assembly_group']}9"
     if source_type.startswith("name_part"):
         return f"{parsed['prefix']}P{code['op']}{code['side']}{code['index']}{code['assembly_group']}9{parsed['item']}"
     if source_type.startswith("name_m_ass"):
