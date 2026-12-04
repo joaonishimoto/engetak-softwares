@@ -51,7 +51,7 @@ na futura adaptacao, essa conversao precisa ser preservada explicitamente.
 | PISADOR           | TASSELLO        | CLAMP MYLAR     | SAE 1045              | comp-roughness-6  | comp-chemi-black  | TEMPERAR |
 | ESQUADRO          | SQUADRETTA      | L-SQUARE        | SAE 1020              | comp-roughness-6  | comp-chemi-black  | vazio    |
 | PINO              | PERNO           | PIN             | SAE 8620              | comp-roughness-10 | comp-chemi-black  | CEMENTAR |
-| PLACA             | PIATTO          | PLATE           | SAE 1020              | comp-roughness-4  | comp-chemi-black  | vazio    |
+| PLACA             | PIATTO          | PLATE           | SAE 1020              | comp-roughness-6  | comp-chemi-black  | vazio    |
 | SOLDADO           | SALDATO         | WELDED          | VEDI TAB/SEE TABLE    | comp-roughness-6  | vazio             | vazio    |
 | LEITO             | LETTO           | BED             | UHMW VERDE/GREEN      | comp-roughness-8  | vazio             | vazio    |
 | CHAPA DOBRADA     | LAMIERA PIEGATA | FOLDED PLATE    | SAE 1020              | comp-roughness-2  | comp-chemi-black  | vazio    |

@@ -179,10 +179,37 @@
       "sheet_type_markers": {
         "group": ["comp-label-ass"],
         "part": ["comp-label-part"],
-        "oxycut": ["comp-cut"]
+        "oxycut": ["comp-cut", "comp-oxicut", "comp-laser-cut", "comp-water-cut"]
       }
     },
     "component_mappings": [
+      {
+        "component": "comp-oxicut",
+        "sheet_type": "oxycut",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-cut-d", "source": { "type": "name_cut_d" } },
+          { "property": "txt-name-cut-s", "source": { "type": "name_cut_s" } }
+        ]
+      },
+      {
+        "component": "comp-laser-cut",
+        "sheet_type": "oxycut",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-cut-d", "source": { "type": "name_cut_d" } },
+          { "property": "txt-name-cut-s", "source": { "type": "name_cut_s" } }
+        ]
+      },
+      {
+        "component": "comp-water-cut",
+        "sheet_type": "oxycut",
+        "skip_if_not_found": true,
+        "field_mappings": [
+          { "property": "txt-name-cut-d", "source": { "type": "name_cut_d" } },
+          { "property": "txt-name-cut-s", "source": { "type": "name_cut_s" } }
+        ]
+      },
       {
         "component": "comp-label-part",
         "sheet_type": "part",

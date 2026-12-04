@@ -154,7 +154,125 @@ def test_oxycut_classification_requires_comp_cut(monkeypatch, names, expected):
 
 def test_oxycut_default_marker_is_comp_cut(monkeypatch):
     monkeypatch.setattr(formats, "PROFILE_2D", {})
-    assert formats._cfg_sheet_type_markers()["OXICORTE"] == ["comp-cut"]
+    assert formats._cfg_sheet_type_markers()["OXICORTE"] == [
+        "comp-cut", "comp-oxicut", "comp-laser-cut", "comp-water-cut",
+    ]
+
+
+@pytest.mark.parametrize("legend", ["comp-oxicut", "comp-laser-cut.1", "COMP-WATER-CUT"])
+def test_cut_legends_identify_oxycut_even_with_old_profile(monkeypatch, legend):
+    monkeypatch.setattr(formats, "PROFILE_2D", {"sheet_processing": {"sheet_type_markers": {"oxycut": ["comp-cut"]}}})
+    monkeypatch.setattr(formats, "_iter", lambda collection: iter(collection))
+    views = [SimpleNamespace(Components=[SimpleNamespace(Name=legend)])]
+    document = SimpleNamespace(Sheets=SimpleNamespace(Item=lambda index: SimpleNamespace(Views=views)))
+    assert formats._detect_sheet_type(document, 1) == "OXICORTE"
+
+
+@pytest.mark.parametrize("left,right,expected_d,expected_s", [
+    ("010S20335AF", "010D20335AF", "26903646P010D20339", "26903646P010S20339"),
+    ("00000000000", "010D20335AF", "26903646P010D20339", ""),
+    ("010S20335AF", "00000000000", "", "26903646P010S20339"),
+    ("00000000000", "010Z20335AF", "26903646P010Z20339", ""),
+])
+def test_cut_legend_names_from_assembly(left, right, expected_d, expected_s):
+    parsed = parse_xbp_name(f"26903646_M-{left}-{right}-ASS-A00-F2U")
+    assert resolve_name("name_cut_d", parsed) == expected_d
+    assert resolve_name("name_cut_s", parsed) == expected_s
+
+
+def test_cut_legend_requires_assembly_name():
+    parsed = parse_xbp_name("26903646_M-010S20335AF-010D20335AF-002-A00-F2U.CATPart")
+    with pytest.raises(ValueError, match="grupo ASS"):
+        resolve_name("name_cut_d", parsed)
+
+
+def _oxycut_app(monkeypatch, component_names, part_view=False):
+    from unittest.mock import Mock
+    profile = json.loads((Path(__file__).parents[1] / "shared/profile_source.json").read_text(encoding="utf-8-sig"))
+    monkeypatch.setattr(formats, "PROFILE_2D", profile["format_2d"])
+    monkeypatch.setattr(formats, "_iter", lambda collection: iter(collection))
+    fields = {name: {} for name in component_names}
+    components = [SimpleNamespace(Name=name + ".1") for name in component_names]
+    # Sem vista da peca: so Background View e Main View (linhas coladas do ZW).
+    views = [SimpleNamespace(Name="Background View", Components=components, Scale2=1.0),
+             SimpleNamespace(Name="Main View", Components=[], Scale2=1.0)]
+    sheet = SimpleNamespace(Name="OXI", Views=views, Activate=lambda: None)
+    document = SimpleNamespace(Name="X.CATDrawing", Sheets=SimpleNamespace(Item=lambda index: sheet), Activate=lambda: None)
+    app = object.__new__(formats.Engetak2DFormatsApp)
+    app._doc, app._catia = document, object()
+    app._sheets = [{"lin": 1, "name": "OXI", "type": "OXICORTE"}]
+    app._log = Mock()
+    app._cached_param_get = lambda root, doc, parameter: None
+    if part_view:
+        part = SimpleNamespace(Name="26903646_M-010S20335AF-010D20335AF-002-A00-F2U.CATPart")
+        monkeypatch.setattr(formats, "get_3d_root_for_sheet", lambda *args: (object(), part, None))
+    else:
+        monkeypatch.setattr(formats, "get_3d_root_for_sheet",
+                            lambda *args: (None, None, "Nenhuma vista generativa encontrada na folha."))
+
+    def write(doc, index, component, key, value, **kwargs):
+        if component not in fields:
+            return False
+        fields[component][key] = value
+        return True
+    monkeypatch.setattr(formats, "set_field_any_view", write)
+    return app, fields
+
+
+@pytest.mark.parametrize("legend", ["comp-oxicut", "comp-laser-cut", "comp-water-cut"])
+def test_oxycut_sheet_without_part_view_is_filled_from_assembly(monkeypatch, legend):
+    app, fields = _oxycut_app(monkeypatch, ["comp-label-ass", legend])
+    group = SimpleNamespace(Name="26903646_M-010S20335AF-010D20335AF-ASS-A00-F2U.CATProduct")
+    context = {"root_obj": object(), "doc3d": group, "doc_name": group.Name}
+    cache = {"txt-work-order": "26903646", "txt-operation": "OP010 D-S T02"}
+    summary = app._process_sheet(1, "OXI", sheet_pos=3, group_context=context,
+                                 group_label_cache=cache, sheet_type="OXICORTE")
+    assert summary["without_3d_view"] is True
+    assert summary["doc3d_name"] == ""
+    assert fields[legend] == {"txt-name-cut-d": "26903646P010D20339", "txt-name-cut-s": "26903646P010S20339"}
+    label = fields["comp-label-ass"]
+    assert label["txt-work-order"] == "26903646"
+    assert label["txt-operation"] == "OP010 D-S T02"
+    assert label["txt-sheet"] == "3"
+    assert label["txt-scale"] == "1:1"
+
+
+def test_oxycut_sheet_with_part_view_still_reads_assembly_name(monkeypatch):
+    app, fields = _oxycut_app(monkeypatch, ["comp-label-ass", "comp-oxicut"], part_view=True)
+    group = SimpleNamespace(Name="26903646_M-00000000000-010Z20335AF-ASS-A00-F2U.CATProduct")
+    context = {"root_obj": object(), "doc3d": group, "doc_name": group.Name}
+    summary = app._process_sheet(1, "OXI", group_context=context, sheet_type="OXICORTE")
+    assert summary["without_3d_view"] is False
+    assert fields["comp-oxicut"] == {"txt-name-cut-d": "26903646P010Z20339", "txt-name-cut-s": ""}
+
+
+def test_oxycut_sheet_without_part_view_and_without_assembly_explains(monkeypatch):
+    app, fields = _oxycut_app(monkeypatch, ["comp-label-ass", "comp-oxicut"])
+    with pytest.raises(RuntimeError, match="oxicorte sem vista 3D e sem folha de conjunto"):
+        app._process_sheet(1, "OXI", group_context={}, sheet_type="OXICORTE")
+    assert fields == {"comp-label-ass": {}, "comp-oxicut": {}}
+
+
+def test_part_sheet_without_3d_view_still_fails(monkeypatch):
+    app, fields = _oxycut_app(monkeypatch, ["comp-label-part"])
+    app._sheets[0]["type"] = "PECA"
+    with pytest.raises(RuntimeError, match="Nenhuma vista generativa"):
+        app._process_sheet(1, "OXI", group_context={"root_obj": object()}, sheet_type="PECA")
+
+
+def test_cut_legends_are_not_written_on_other_sheet_types():
+    mapping = {"component": "comp-oxicut", "sheet_type": "oxycut"}
+    assert formats._component_applies_to_sheet(mapping, "OXICORTE")
+    assert not formats._component_applies_to_sheet(mapping, "PECA")
+    assert not formats._component_applies_to_sheet(mapping, "CONJUNTO")
+    assert not formats._component_applies_to_sheet({"component": "comp-label-part", "sheet_type": "any"}, "OXICORTE")
+    assert formats._component_applies_to_sheet({"component": "comp-label-ass", "sheet_type": "any"}, "OXICORTE")
+
+
+def test_builtin_cut_mappings_complete_an_old_profile(monkeypatch):
+    monkeypatch.setattr(formats, "PROFILE_2D", {"component_mappings": [{"component": "comp-label-ass"}]})
+    names = [item["component"] for item in formats._cfg_component_mappings()]
+    assert names == ["comp-label-ass", "comp-oxicut", "comp-laser-cut", "comp-water-cut"]
 
 
 def test_unknown_sheet_is_not_renamed_as_oxycut():
@@ -538,3 +656,15 @@ def test_invalid_date_message_is_in_portuguese(monkeypatch, tmp_path):
     monkeypatch.setattr(formats, "_settings_path", lambda: str(tmp_path / "settings.json"))
     with pytest.raises(ValueError, match="Use DD.MM.AAAA"):
         formats.save_settings({"date": "2026-11-15"})
+
+
+def test_qa_accepts_oxycut_sheet_without_part_view(monkeypatch):
+    app, fields = _oxycut_app(monkeypatch, ["comp-label-ass", "comp-laser-cut"])
+    group = SimpleNamespace(Name="26903646_M-010S20335AF-010D20335AF-ASS-A00-F2U.CATProduct")
+    context = {"root_obj": object(), "doc3d": group, "doc_name": group.Name}
+    fields["comp-laser-cut"].update({"txt-name-cut-d": "26903646P010D20339", "txt-name-cut-s": "ERRADO"})
+    monkeypatch.setattr(formats, "get_field_any_view",
+                        lambda doc, index, component, key, **kwargs: fields.get(component, {}).get(key))
+    mismatches = app._qa_check_sheet(1, "OXI", 1, context, {})
+    cut = [item for item in mismatches if item[0].startswith("comp-laser-cut")]
+    assert cut == [("comp-laser-cut.txt-name-cut-s", "26903646P010S20339", "ERRADO")]

@@ -246,6 +246,30 @@ O X permanece como marcador para substituicao manual. Nao escrever GRIPPER02
 no campo 3 da plaqueta. A rev2 deixava o tipo de dispositivo pendente; a rev3
 resolve o caso ZR, nao todos os tipos possiveis.
 
+## Folha de oxicorte (OXICORTE JSON XBP rev1, 04/12/2026)
+
+A folha e identificada por comp-cut ou por uma das legendas de corte:
+comp-oxicut, comp-laser-cut ou comp-water-cut. As notas ficam na Background
+View, dentro ou fora de uma vista de peca.
+
+A macro le o nome do CONJUNTO e preenche so o inicio do numero do desenho:
+
+| Conjunto | txt-name-cut-d | txt-name-cut-s |
+|---|---|---|
+| 26903646_M-010S20335AF-010D20335AF-ASS-A00-F2U | 26903646P010D20339 | 26903646P010S20339 |
+| 26903646_M-00000000000-010D20335AF-ASS-A00-F2U | 26903646P010D20339 | vazio |
+| 26903646_M-010S20335AF-00000000000-ASS-A00-F2U | vazio | 26903646P010S20339 |
+| 26903646_M-00000000000-010Z20335AF-ASS-A00-F2U | 26903646P010Z20339 | vazio |
+
+'P' e '9' sao fixos. O final (numero da peca, em azul na legenda) continua
+manual. Lado Z e escrito no campo D.
+
+Quando o projetista nao insere vista da peca e cola na Main View as linhas da
+chapa desdobrada copiadas do ZW, a folha nao tem 3D ligado. Nesse caso a macro
+usa o conjunto como fonte (comp-label-ass e legendas de corte) e a escala da
+Main View. Sem folha de conjunto com 3D aberto, a folha nao e alterada e o log
+explica o motivo.
+
 ## Valores recebidos da gerencia (F06)
 
 | Campo         | Valor literal                  |

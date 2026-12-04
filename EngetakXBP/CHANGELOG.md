@@ -1,5 +1,16 @@
 # Historico de versoes
 
+## 1.3.0 (04/12/2026)
+
+Oxicorte
+- Folha de oxicorte sem vista da peca (linhas da chapa desdobrada copiadas do ZW e coladas na Main View) agora e preenchida. Antes a folha parava com "Nenhuma vista generativa encontrada na folha". Os dados vem do conjunto e a escala vem da Main View. O log mostra "sem vista da peca".
+- Sem vista da peca e sem folha de conjunto, a mensagem explica o que falta.
+- Legendas de corte comp-oxicut, comp-laser-cut e comp-water-cut: identificam a folha como oxicorte e recebem txt-name-cut-d e txt-name-cut-s a partir do nome do conjunto (OS + P + operacao, lado, indice, grupo + 9). Lado Z vai no campo D; lado ausente fica vazio. O final da peca continua manual.
+- As legendas de corte funcionam ja com o perfil assinado atual; profile_source.json tambem foi atualizado para a proxima emissao.
+
+Padrao 3D
+- PLACA (SAE 1020): rugosidade comp-roughness-6.
+
 ## 1.2.0 (02/12/2026)
 
 Melhorias do relatorio de revisao.

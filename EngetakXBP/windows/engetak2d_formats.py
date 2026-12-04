@@ -1,3 +1,4 @@
+import copy
 import datetime
 import json
 import os
@@ -223,8 +224,49 @@ def _cfg_scale_view_name():
     return str(PROFILE_2D.get("scale_view_name") or "Front View")
 
 
+# Legendas de corte (oxicorte, laser, agua). Ficam no codigo para funcionar
+# mesmo com o perfil assinado antigo; se o perfil trouxer o mesmo componente,
+# vale o do perfil.
+CUT_LEGEND_COMPONENTS = ("comp-oxicut", "comp-laser-cut", "comp-water-cut")
+_BUILTIN_OXYCUT_MAPPINGS = [
+    {
+        "component": name,
+        "sheet_type": "oxycut",
+        "skip_if_not_found": True,
+        "field_mappings": [
+            {"property": "txt-name-cut-d", "source": {"type": "name_cut_d"}},
+            {"property": "txt-name-cut-s", "source": {"type": "name_cut_s"}},
+        ],
+    }
+    for name in CUT_LEGEND_COMPONENTS
+]
+
+
 def _cfg_component_mappings():
-    return list(PROFILE_2D.get("component_mappings") or [])
+    mappings = list(PROFILE_2D.get("component_mappings") or [])
+    present = {str(item.get("component", "")).strip().lower() for item in mappings}
+    for builtin in _BUILTIN_OXYCUT_MAPPINGS:
+        if builtin["component"] not in present:
+            mappings.append(copy.deepcopy(builtin))
+    return mappings
+
+
+def _component_applies_to_sheet(comp_cfg, sheet_type: str) -> bool:
+    """Diz se um mapeamento de componente vale para o tipo de folha.
+
+    Folha de oxicorte so recebe comp-label-ass e as legendas de corte.
+    """
+    component = str(comp_cfg.get("component", "")).strip()
+    target = str(comp_cfg.get("sheet_type", "any")).strip().lower()
+    if target == "group":
+        return sheet_type == "CONJUNTO"
+    if target == "part":
+        return sheet_type == "PECA"
+    if target in ("oxycut", "oxicorte"):
+        return sheet_type == "OXICORTE"
+    if sheet_type == "OXICORTE":
+        return component == "comp-label-ass"
+    return True
 
 
 def _cfg_material_restrictions():
@@ -308,6 +350,12 @@ def _cfg_sheet_type_markers():
                 cleaned.append(marker)
         if cleaned:
             result[norm] = cleaned
+
+    # As legendas de corte novas sempre identificam folha de oxicorte,
+    # mesmo que o perfil assinado ainda liste so comp-cut.
+    for marker in CUT_LEGEND_COMPONENTS:
+        if marker.lower() not in {item.lower() for item in result["OXICORTE"]}:
+            result["OXICORTE"].append(marker)
 
     return result
 
@@ -648,6 +696,18 @@ def get_front_view_scale(sheet, view_name: str):
             f"Falha ao ler escala de '{str(target.Name)}'. "
             "Verifique as vistas na folha."
         )
+
+
+def get_main_view_scale(sheet):
+    """Escala da Main View: usada na folha de oxicorte sem vista 3D,
+    quando o desenho (ex.: chapa desdobrada copiada do ZW) foi colado direto nela."""
+    for view in _iter(sheet.Views):
+        try:
+            if str(view.Name).strip().lower() == "main view":
+                return _scale_to_str(float(view.Scale2))
+        except Exception:
+            continue
+    raise RuntimeError("Main View sem escala legivel.")
 
 
 def _parse_doc_name(raw_name: str):
@@ -1731,6 +1791,9 @@ class Engetak2DFormatsApp(tk.Tk):
         if doc3d_name:
             self._txt_log.insert("end", "     3D           ", "op_label")
             self._txt_log.insert("end", f"{doc3d_name}\n", "op_muted")
+        elif summary.get("without_3d_view"):
+            self._txt_log.insert("end", "     3D           ", "op_label")
+            self._txt_log.insert("end", "sem vista da peca (desenho colado na Main View); dados do conjunto\n", "op_muted")
 
         group_side_mode = str(summary.get("group_side_mode", "")).strip()
         if group_side_mode:
@@ -1906,32 +1969,44 @@ class Engetak2DFormatsApp(tk.Tk):
         self._txt_log.config(state="disabled")
         self._refresh_counters()
 
+    def _sheet_type_of(self, lin: int) -> str:
+        sheet_type = next((str(s.get("type", "")) for s in self._sheets if int(s.get("lin", -1)) == int(lin)), "")
+        if sheet_type in _SHEET_TYPES:
+            return sheet_type
+        return _detect_sheet_type(self._doc, lin)
+
+    def _sheet_3d_source(self, lin: int, sheet_name: str, sheet_type: str, group_context: dict):
+        """Retorna (root_obj, doc3d, sem_vista_3d) para a folha.
+
+        Folha de oxicorte pode nao ter vista da peca: o projetista copia as linhas
+        da chapa desdobrada no ZW e cola na Main View. Nesse caso nao ha 3D ligado
+        a folha, e os dados vem do conjunto (a legenda de corte le o nome do conjunto).
+        """
+        root_obj, doc3d, err = get_3d_root_for_sheet(self._catia, self._doc, lin)
+        if root_obj is not None:
+            return root_obj, doc3d, False
+        if sheet_type == "OXICORTE":
+            if group_context and group_context.get("root_obj") is not None:
+                return group_context["root_obj"], group_context.get("doc3d"), True
+            raise RuntimeError(
+                f"[{sheet_name}] Folha de oxicorte sem vista 3D e sem folha de conjunto com 3D aberto; "
+                "nao ha de onde ler os dados. Abra o conjunto 3D e confira se ha folha de conjunto."
+            )
+        raise RuntimeError(f"[{sheet_name}] {err}")
+
     def _count_qa_fields(self, lin: int, sheet_name: str, sheet_pos: int, group_context: dict, group_label_cache: dict = None) -> int:
         """Retorna o total de campos verificados nesta folha para exibir no log."""
         if group_label_cache is None:
             group_label_cache = {}
         try:
-            root_obj, doc3d, _ = get_3d_root_for_sheet(self._catia, self._doc, lin)
-            if root_obj is None:
-                return 0
+            _sheet_type = self._sheet_type_of(lin)
+            root_obj, doc3d, _ = self._sheet_3d_source(lin, sheet_name, _sheet_type, group_context)
             sheet = self._doc.Sheets.Item(lin)
             total_sheets = len(self._sheets)
-            _sheet_type = next(
-                (s.get("type", "") for s in self._sheets if s["lin"] == lin),
-                "",
-            )
-            if _sheet_type not in ("CONJUNTO", "PECA", "OXICORTE"):
-                _sheet_type = _detect_sheet_type(self._doc, lin)
-            _is_group = (_sheet_type == "CONJUNTO")
             count = 0
             for comp_cfg in _cfg_component_mappings():
                 component = str(comp_cfg.get("component", "")).strip()
-                cst = str(comp_cfg.get("sheet_type", "any")).lower()
-                if cst == "group" and not _is_group:
-                    continue
-                if cst == "part" and _sheet_type != "PECA":
-                    continue
-                if _sheet_type == "OXICORTE" and component != "comp-label-ass":
+                if not _component_applies_to_sheet(comp_cfg, _sheet_type):
                     continue
                 for mapping in (comp_cfg.get("field_mappings") or []):
                     prop_name = str(mapping.get("property", "")).strip()
@@ -1960,9 +2035,8 @@ class Engetak2DFormatsApp(tk.Tk):
             group_context = {}
         if group_label_cache is None:
             group_label_cache = {}
-        root_obj, doc3d, err = get_3d_root_for_sheet(self._catia, self._doc, lin)
-        if root_obj is None:
-            raise RuntimeError(f"[{sheet_name}] {err}")
+        _sheet_type_qa = self._sheet_type_of(lin)
+        root_obj, doc3d, _ = self._sheet_3d_source(lin, sheet_name, _sheet_type_qa, group_context)
         try:
             sheet = self._doc.Sheets.Item(lin)
         except Exception as exc:
@@ -1975,12 +2049,6 @@ class Engetak2DFormatsApp(tk.Tk):
 
         # ---- 1. Classificacao e marcador esperado ----
         # Usa o tipo pre-classificado se disponivel
-        _sheet_type_qa = next(
-            (s.get("type", "") for s in self._sheets if s["lin"] == lin), ""
-        )
-        if _sheet_type_qa not in ("CONJUNTO", "PECA", "OXICORTE"):
-            drawing_base = os.path.splitext(str(self._doc.Name))[0] if self._doc else ""
-            _sheet_type_qa = _detect_sheet_type(self._doc, lin, str(doc3d.Name) if doc3d else "", drawing_base)
         _is_conjunto_qa  = (_sheet_type_qa == "CONJUNTO")
         _is_peca_qa      = (_sheet_type_qa == "PECA")
         _is_oxicorte_qa  = (_sheet_type_qa == "OXICORTE")
@@ -2003,12 +2071,7 @@ class Engetak2DFormatsApp(tk.Tk):
             component = str(comp_cfg.get("component", "")).strip()
             skip_if_not_found = bool(comp_cfg.get("skip_if_not_found", False))
 
-            comp_sheet_type = str(comp_cfg.get("sheet_type", "any")).lower()
-            if comp_sheet_type == "group" and not _is_conjunto_qa:
-                continue
-            if comp_sheet_type == "part" and not _is_peca_qa:
-                continue
-            if _is_oxicorte_qa and component != "comp-label-ass":
+            if not _component_applies_to_sheet(comp_cfg, _sheet_type_qa):
                 continue
             if skip_if_not_found and _find_instance_in_sheet(self._doc, lin, component, exact=True) is None:
                 continue
@@ -2714,9 +2777,17 @@ class Engetak2DFormatsApp(tk.Tk):
         except Exception:
             pass
         
-        root_obj, doc3d, err = get_3d_root_for_sheet(self._catia, self._doc, lin)
-        if root_obj is None:
-            raise RuntimeError(f"[{sheet_name}] {err}")
+        # ===== Determinar tipo de folha =====
+        # Usa o tipo pre-classificado se disponivel; senao detecta na hora (fallback).
+        # A classificacao e feita pelos componentes, sem depender de vista 3D.
+        if sheet_type in _SHEET_TYPES:
+            _sheet_type = sheet_type
+        else:
+            _sheet_type = _detect_sheet_type(self._doc, lin)
+        if _sheet_type not in _SHEET_TYPES:
+            raise RuntimeError(f"[{sheet_name}] Tipo de folha nao identificado; nenhum campo foi alterado.")
+
+        root_obj, doc3d, without_3d_view = self._sheet_3d_source(lin, sheet_name, _sheet_type, group_context)
 
         try:
             sheet = self._doc.Sheets.Item(lin)
@@ -2752,19 +2823,13 @@ class Engetak2DFormatsApp(tk.Tk):
             doc_name = str(doc3d.Name) if doc3d is not None else ""
         except Exception:
             doc_name = ""
-        summary["doc3d_name"] = os.path.splitext(doc_name)[0] if doc_name else ""
-
-        # ===== Determinar tipo de folha =====
-        # Usa o tipo pre-classificado se disponivel; senao detecta na hora (fallback)
-        if sheet_type in ("CONJUNTO", "PECA", "OXICORTE"):
-            _sheet_type = sheet_type
-        else:
-            drawing_base = os.path.splitext(str(self._doc.Name))[0] if self._doc else ""
-            _sheet_type = _detect_sheet_type(self._doc, lin, doc_name, drawing_base)
+        summary["doc3d_name"] = os.path.splitext(doc_name)[0] if doc_name and not without_3d_view else ""
+        summary["without_3d_view"] = without_3d_view
+        if without_3d_view:
+            self._log("INFO", "Folha de oxicorte sem vista 3D (desenho colado na Main View): "
+                              "dados lidos do conjunto.")
 
         _is_conjunto  = (_sheet_type == "CONJUNTO")
-        if _sheet_type not in _SHEET_TYPES:
-            raise RuntimeError(f"[{sheet_name}] Tipo de folha nao identificado; nenhum campo foi alterado.")
         _is_peca      = (_sheet_type == "PECA")
         _is_oxicorte  = (_sheet_type == "OXICORTE")
         _is_group_sheet = _is_conjunto   # alias para compatibilidade
@@ -2906,13 +2971,8 @@ class Engetak2DFormatsApp(tk.Tk):
             skip_if_not_found = bool(comp_cfg.get("skip_if_not_found", False))
 
             # Filtra por tipo de folha
-            comp_sheet_type = str(comp_cfg.get("sheet_type", "any")).lower()
-            if comp_sheet_type == "group" and not _is_conjunto:
-                continue
-            if comp_sheet_type == "part" and not _is_peca:
-                continue
-            # OXICORTE: processa apenas comp-label-ass (demais sao pulados)
-            if _is_oxicorte and component != "comp-label-ass":
+            # (OXICORTE: so comp-label-ass e as legendas de corte)
+            if not _component_applies_to_sheet(comp_cfg, _sheet_type):
                 continue
             if skip_if_not_found and _find_instance_in_sheet(self._doc, lin, component, exact=True) is None:
                 continue
@@ -3049,7 +3109,17 @@ class Engetak2DFormatsApp(tk.Tk):
             return _get_setting("date").strip()
 
         if source_type == "front_view_scale":
-            return get_front_view_scale(sheet, _cfg_scale_view_name())
+            try:
+                return get_front_view_scale(sheet, _cfg_scale_view_name())
+            except RuntimeError:
+                is_oxycut = any(
+                    str(s.get("name", "")) == str(sheet_name)
+                    and str(s.get("type", "")).upper() == "OXICORTE"
+                    for s in self._sheets
+                )
+                if not is_oxycut:
+                    raise
+                return get_main_view_scale(sheet)
 
         if source_type == "sheet_number":
             return str(sheet_lin)
