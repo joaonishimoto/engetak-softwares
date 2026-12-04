@@ -668,3 +668,39 @@ def test_qa_accepts_oxycut_sheet_without_part_view(monkeypatch):
     mismatches = app._qa_check_sheet(1, "OXI", 1, context, {})
     cut = [item for item in mismatches if item[0].startswith("comp-laser-cut")]
     assert cut == [("comp-laser-cut.txt-name-cut-s", "26903646P010S20339", "ERRADO")]
+
+
+def test_sheet_name_problem_by_sheet_type():
+    from xbp_naming import sheet_name_problem
+    group = document_name() + ".CATProduct"
+    part = document_name(item="002") + ".CATPart"
+    assert sheet_name_problem("CONJUNTO", group) == ""
+    assert sheet_name_problem("PECA", part) == ""
+    assert sheet_name_problem("OXICORTE", group) == ""
+    assert "ASS" in sheet_name_problem("CONJUNTO", part)
+    assert "peca" in sheet_name_problem("PECA", group)
+    assert sheet_name_problem("PECA", "Part1.CATPart")
+
+
+def test_sheets_with_wrong_name_are_skipped_not_closed():
+    group = document_name() + ".CATProduct"
+    sheets = [
+        {"lin": 1, "name": "01_COMPL", "type": "CONJUNTO", "doc3d_name": group},
+        {"lin": 2, "name": "02_PARTI", "type": "PECA", "doc3d_name": document_name(item="002") + ".CATPart"},
+        {"lin": 3, "name": "03_PARTI", "type": "PECA", "doc3d_name": "Peca_errada.CATPart"},
+        {"lin": 4, "name": "04_PARTI", "type": "OXICORTE", "doc3d_name": ""},
+        {"lin": 5, "name": "05_PARTI", "type": "PECA", "doc3d_name": ""},
+        {"lin": 6, "name": "X", "type": "NAO_IDENTIFICADO", "doc3d_name": "Peca_errada.CATPart"},
+    ]
+    problems = formats._sheets_with_name_problem(sheets, {"doc_name": group})
+    assert list(problems) == [3]
+    assert problems[3][0] == "Peca_errada"
+
+    # Oxicorte sem vista usa o nome do conjunto: conjunto errado tambem pula a folha.
+    problems = formats._sheets_with_name_problem(sheets, {"doc_name": "Product1.CATProduct"})
+    assert sorted(problems) == [3, 4]
+
+    text = formats._pull_confirmation_text([], {"date": "x", "date_rev": "y"}, skipped=problems, sheets=sheets)
+    assert "2 folha(s) NAO serao preenchidas" in text
+    assert "03_PARTI: Peca_errada" in text
+    assert "Nenhum arquivo sera fechado" in text

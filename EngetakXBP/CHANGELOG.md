@@ -1,5 +1,11 @@
 # Historico de versoes
 
+## 1.3.1 (04/12/2026)
+
+Formatos 2D
+- Folha ligada a um 3D com nome fora do padrao XBP (ou folha de conjunto ligada a peca, ou folha de peca ligada ao conjunto) agora so avisa e nao e preenchida. As outras folhas seguem normais e nenhum arquivo e fechado ou alterado no CATIA.
+- A confirmacao do Puxar 3D lista essas folhas e o motivo antes de gravar; no fim aparece um aviso com a lista e o log mostra "nao preenchida (nome 3D fora do padrao)".
+
 ## 1.3.0 (04/12/2026)
 
 Oxicorte
