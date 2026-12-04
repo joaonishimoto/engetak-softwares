@@ -704,3 +704,22 @@ def test_sheets_with_wrong_name_are_skipped_not_closed():
     assert "2 folha(s) NAO serao preenchidas" in text
     assert "03_PARTI: Peca_errada" in text
     assert "Nenhum arquivo sera fechado" in text
+
+
+def test_oxycut_name_check_uses_assembly_not_part_view():
+    group = document_name() + ".CATProduct"
+    sheets = [{"lin": 1, "name": "01_PARTI", "type": "OXICORTE", "doc3d_name": "Chapa_ZW.CATPart"}]
+    # Peca da vista com nome qualquer: oxicorte le o conjunto, entao preenche.
+    assert formats._sheets_with_name_problem(sheets, {"doc_name": group}) == {}
+    assert list(formats._sheets_with_name_problem(sheets, {"doc_name": "Product1.CATProduct"})) == [1]
+
+
+def test_open_assembly_is_used_when_drawing_has_no_assembly_sheet(monkeypatch):
+    monkeypatch.setattr(formats, "_iter", lambda collection: iter(collection))
+    group = SimpleNamespace(Name=document_name() + ".CATProduct", Product=object())
+    part = SimpleNamespace(Name=document_name(item="002") + ".CATPart")
+    other = SimpleNamespace(Name="Product1.CATProduct")
+    assert formats._find_open_group(SimpleNamespace(Documents=[part, other, group])) is group
+    second = SimpleNamespace(Name=document_name(operation="020") + ".CATProduct")
+    assert formats._find_open_group(SimpleNamespace(Documents=[group, second])) is None
+    assert formats._find_open_group(SimpleNamespace(Documents=[part, other])) is None

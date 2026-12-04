@@ -564,6 +564,26 @@ def _find_open_3d(catia_app, hint: str):
     return None
 
 
+def _find_open_group(catia_app):
+    """Conjunto (.CATProduct com nome XBP de item ASS) aberto no CATIA, quando ha so um.
+
+    Usado quando o desenho nao tem folha de conjunto (ex.: desenho so de oxicorte).
+    Com dois ou mais candidatos, nao adivinha.
+    """
+    candidates = []
+    try:
+        for d in _iter(catia_app.Documents):
+            name = str(d.Name)
+            if not name.lower().endswith(".catproduct"):
+                continue
+            parsed = parse_xbp_name(name)
+            if parsed is not None and parsed["item"] == "ASS":
+                candidates.append(d)
+    except Exception:
+        return None
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def get_3d_root_for_sheet(catia_app, doc, sheet_idx: int):
     """
     Retorna (root_obj, doc3d, error) de uma folha sem ativar/renderizar visualmente.
@@ -1249,7 +1269,7 @@ def _list_roughness_instances(doc, sheet_idx: int):
 def _sheets_with_name_problem(sheets, group_context=None) -> dict:
     """{lin: (nome_3d, motivo)} das folhas que NAO serao preenchidas por nome 3D fora do padrao.
 
-    Usa o 3D ligado a folha; a folha de oxicorte sem vista usa o conjunto.
+    Usa o 3D ligado a folha; a folha de oxicorte usa sempre o conjunto.
     Folhas sem 3D nenhum ficam de fora: o processamento normal ja avisa.
     Nada e fechado nem alterado no CATIA: a folha so fica sem preencher.
     """
@@ -1260,8 +1280,11 @@ def _sheets_with_name_problem(sheets, group_context=None) -> dict:
         if sheet_type not in _SHEET_TYPES:
             continue
         name = str(sheet_info.get("doc3d_name", "") or "")
-        if not name and sheet_type == "OXICORTE":
-            name = group_name
+        if sheet_type == "OXICORTE":
+            # Oxicorte so le o nome do CONJUNTO (legendas de corte e de conjunto).
+            # O nome da peca da vista, se houver, nao importa.
+            if group_name or not name.lower().endswith(".catproduct"):
+                name = group_name
         if not name:
             continue
         reason = sheet_name_problem(sheet_type, name)
@@ -2044,7 +2067,7 @@ class Engetak2DFormatsApp(tk.Tk):
                 return group_context["root_obj"], group_context.get("doc3d"), True
             raise RuntimeError(
                 f"[{sheet_name}] Folha de oxicorte sem vista 3D e sem folha de conjunto com 3D aberto; "
-                "nao ha de onde ler os dados. Abra o conjunto 3D e confira se ha folha de conjunto."
+                "nao ha de onde ler os dados. Abra o conjunto 3D (so um conjunto aberto) ou inclua a folha de conjunto."
             )
         raise RuntimeError(f"[{sheet_name}] {err}")
 
@@ -2554,6 +2577,16 @@ class Engetak2DFormatsApp(tk.Tk):
             # Popula group_context com o primeiro CONJUNTO encontrado
             if not group_context and sheet_info["type"] == "CONJUNTO" and d3d_obj is not None and root_obj is not None:
                 group_context = {"root_obj": root_obj, "doc3d": d3d_obj, "doc_name": doc3d_name}
+
+        # Desenho sem folha de conjunto (ex.: so oxicorte): usa o conjunto aberto no CATIA.
+        if not group_context and any(s.get("type") == "OXICORTE" for s in self._sheets):
+            group_doc = _find_open_group(self._catia)
+            if group_doc is not None:
+                try:
+                    group_context = {"root_obj": group_doc.Product, "doc3d": group_doc, "doc_name": str(group_doc.Name)}
+                    self._log("INFO", f"Sem folha de conjunto; usando o conjunto aberto {group_doc.Name}.")
+                except Exception:
+                    group_context = {}
 
         return group_context
 
