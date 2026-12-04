@@ -1,5 +1,11 @@
 # Historico de versoes
 
+## 1.3.2 (04/12/2026)
+
+Oxicorte
+- Desenho so de oxicorte, sem folha de conjunto: a macro usa o conjunto aberto no CATIA (se houver um so conjunto XBP aberto) para preencher txt-name-cut-d e txt-name-cut-s.
+- A checagem de nome da 1.3.1 olha o nome do conjunto na folha de oxicorte. Antes uma vista de peca com nome fora do padrao (ex.: chapa vinda do ZW) fazia a folha ser pulada, mesmo com o conjunto certo.
+
 ## 1.3.1 (04/12/2026)
 
 Formatos 2D
