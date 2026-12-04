@@ -32,7 +32,7 @@ from colors import ACCENT, ALT, BG, BTN_NEG, ERR, FG, MUTED, OK_CLR, ROW, WARN
 import licensing
 from profile_runtime import ProfileError, get_format_2d_config, get_parameter_3d_config
 from standard_loader import load_company_standard, surface_component
-from xbp_naming import GROUP_SOURCES, NAME_SOURCES, parse_xbp_name, resolve_name
+from xbp_naming import GROUP_SOURCES, NAME_SOURCES, parse_xbp_name, resolve_name, sheet_name_problem
 
 # Tipo de projeto definido pelo usuario para a execucao atual (None = usar configuracao)
 _RUNTIME_PROJECT_TYPE: str = ""
@@ -1246,8 +1246,33 @@ def _list_roughness_instances(doc, sheet_idx: int):
     return names
 
 
-def _pull_confirmation_text(rename_plan, settings=None, max_lines: int = 8) -> str:
-    """Texto da confirmacao antes de gravar: datas configuradas e folhas que mudam de nome."""
+def _sheets_with_name_problem(sheets, group_context=None) -> dict:
+    """{lin: (nome_3d, motivo)} das folhas que NAO serao preenchidas por nome 3D fora do padrao.
+
+    Usa o 3D ligado a folha; a folha de oxicorte sem vista usa o conjunto.
+    Folhas sem 3D nenhum ficam de fora: o processamento normal ja avisa.
+    Nada e fechado nem alterado no CATIA: a folha so fica sem preencher.
+    """
+    group_name = str((group_context or {}).get("doc_name", "") or "")
+    problems = {}
+    for sheet_info in sheets:
+        sheet_type = str(sheet_info.get("type", "")).strip().upper()
+        if sheet_type not in _SHEET_TYPES:
+            continue
+        name = str(sheet_info.get("doc3d_name", "") or "")
+        if not name and sheet_type == "OXICORTE":
+            name = group_name
+        if not name:
+            continue
+        reason = sheet_name_problem(sheet_type, name)
+        if reason:
+            problems[int(sheet_info["lin"])] = (os.path.splitext(os.path.basename(name))[0], reason)
+    return problems
+
+
+def _pull_confirmation_text(rename_plan, settings=None, max_lines: int = 8, skipped=None, sheets=None) -> str:
+    """Texto da confirmacao antes de gravar: datas configuradas, folhas que mudam de nome
+    e folhas que nao serao preenchidas por nome 3D fora do padrao."""
     settings = settings if settings is not None else _SETTINGS
     date = str(settings.get("date", "")).strip() or "(vazia)"
     date_rev = str(settings.get("date_rev", "")).strip() or "(vazia)"
@@ -1265,6 +1290,16 @@ def _pull_confirmation_text(rename_plan, settings=None, max_lines: int = 8) -> s
             lines.append(f"  ... e mais {len(rename_plan) - max_lines}")
     else:
         lines.append("Nenhuma folha precisa ser renomeada.")
+    if skipped:
+        names = {int(s["lin"]): str(s.get("name", "")) for s in (sheets or [])}
+        lines += ["", f"{len(skipped)} folha(s) NAO serao preenchidas (nome 3D fora do padrao):"]
+        items = sorted(skipped.items())
+        for lin, (doc_name, reason) in items[:max_lines]:
+            label = names.get(lin) or f"Folha {lin}"
+            lines.append(f"  {label}: {doc_name} ({reason})")
+        if len(items) > max_lines:
+            lines.append(f"  ... e mais {len(items) - max_lines}")
+        lines.append("Corrija o nome no CATIA e rode de novo. Nenhum arquivo sera fechado.")
     lines += ["", "Os campos do desenho serao gravados. Salve o desenho antes, se quiser poder voltar.", "", "Continuar?"]
     return "\n".join(lines)
 
@@ -1886,6 +1921,25 @@ class Engetak2DFormatsApp(tk.Tk):
             self._txt_log.insert("end", f"     \u26a0 {w}\n", tag)
 
         self._txt_log.insert("end", "\n")
+        self._txt_log.see("end")
+        self._txt_log.config(state="disabled")
+        self._refresh_counters()
+
+    def _log_sheet_skipped(self, sheet_name: str, doc_name: str, reason: str, sheet_pos: int = 0, total: int = 0):
+        """Folha nao preenchida porque o 3D ligado tem nome fora do padrao."""
+        self._count_warn += 1
+        _LOGGER.warning("Folha %s nao preenchida: %s (%s)", sheet_name, doc_name, reason)
+        pos_prefix = f"[{sheet_pos}/{total}] " if sheet_pos and total else ""
+        self._txt_log.config(state="normal")
+        self._txt_log.insert("end", "  " + ("-" * 46) + "\n", "section_muted")
+        self._txt_log.insert("end", "\u26a0  ", "warn_icon")
+        self._txt_log.insert("end", f"{pos_prefix}{sheet_name}\n", "sheet_warn")
+        self._txt_log.insert("end", "     Status       ", "op_label")
+        self._txt_log.insert("end", "nao preenchida (nome 3D fora do padrao)\n", "op_warn")
+        self._txt_log.insert("end", "     Doc 3D       ", "op_label")
+        self._txt_log.insert("end", f"{doc_name}\n", "op_muted")
+        self._txt_log.insert("end", "     Motivo       ", "op_label")
+        self._txt_log.insert("end", f"{reason}\n", "op_warn")
         self._txt_log.see("end")
         self._txt_log.config(state="disabled")
         self._refresh_counters()
@@ -2698,7 +2752,9 @@ class Engetak2DFormatsApp(tk.Tk):
             self._3d_params_cache = {}
             group_context = self._classify_all_sheets()
             rename_plan = _plan_fiat_renames(self._doc, self._sheets)
-            if not messagebox.askyesno("EngetakXBP", _pull_confirmation_text(rename_plan), parent=self):
+            name_problems = _sheets_with_name_problem(self._sheets, group_context)
+            confirm_text = _pull_confirmation_text(rename_plan, skipped=name_problems, sheets=self._sheets)
+            if not messagebox.askyesno("EngetakXBP", confirm_text, parent=self):
                 self._end_busy()
                 self._set_status("Puxar 3D cancelado. Nada foi alterado.", WARN)
                 return
@@ -2720,12 +2776,21 @@ class Engetak2DFormatsApp(tk.Tk):
 
             processed = 0
             failed = 0
+            skipped = 0
             group_label_cache: dict = {}
             try:
                 for sheet_pos, sheet_info in enumerate(self._sheets, 1):
                     lin = sheet_info["lin"]
                     sname = sheet_info["name"]
                     self._step_busy(sheet_pos, f"Folha {sheet_pos}/{total}: {sname}")
+
+                    # Nome 3D fora do padrao: so avisa e nao preenche a folha.
+                    # Nao fecha nem altera nenhum arquivo no CATIA.
+                    if int(lin) in name_problems:
+                        skipped += 1
+                        doc_name, reason = name_problems[int(lin)]
+                        self._log_sheet_skipped(sname, doc_name, reason, sheet_pos=sheet_pos, total=total)
+                        continue
 
                     self._sheet_log_buffer = []
                     try:
@@ -2753,12 +2818,22 @@ class Engetak2DFormatsApp(tk.Tk):
                 self._end_busy()
 
             status = f"Concluido \u2014 {processed} folha(s) OK"
+            if skipped:
+                status += f" \u00b7 {skipped} nao preenchida(s) (nome)"
             if failed:
                 status += f" \u00b7 {failed} com erro"
             tipo_str = f"Conjunto:{n_conj}  Peca:{n_peca}  Oxicorte:{n_oxi}"
-            self._log_section_end(f"{status}  \u00b7  {tipo_str}", ok=(failed == 0))
+            self._log_section_end(f"{status}  \u00b7  {tipo_str}", ok=(failed == 0 and skipped == 0))
             self._log("OK", f"Log temporario CG: {self._temp_debug_log_path}")
-            self._set_status(status, WARN if failed else OK_CLR)
+            self._set_status(status, WARN if (failed or skipped) else OK_CLR)
+            if skipped:
+                messagebox.showwarning(
+                    "EngetakXBP",
+                    f"{skipped} folha(s) nao foram preenchidas porque o 3D tem nome fora do padrao.\n\n"
+                    + "\n".join(f"{n}: {r}" for n, r in name_problems.values())
+                    + "\n\nNenhum arquivo foi fechado. Corrija o nome no CATIA e rode de novo.",
+                    parent=self,
+                )
         finally:
             _RUNTIME_PROJECT_TYPE = ""
 

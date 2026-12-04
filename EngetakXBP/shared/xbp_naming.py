@@ -94,6 +94,26 @@ def explain_xbp_name(raw_name):
     return ""
 
 
+def sheet_name_problem(sheet_type, raw_name):
+    """Motivo para NAO preencher uma folha pelo nome do 3D ligado a ela. "" quando o nome serve.
+
+    CONJUNTO exige o nome do grupo (item ASS); PECA exige nome de peca (item numerico).
+    OXICORTE so exige um nome XBP valido (os campos de corte leem o conjunto).
+    """
+    reason = explain_xbp_name(raw_name)
+    if reason:
+        return reason
+    parsed = parse_xbp_name(raw_name)
+    if parsed is None:
+        return "nome fora do padrao XBP"
+    kind = str(sheet_type or "").strip().upper()
+    if kind == "CONJUNTO" and parsed["item"] != "ASS":
+        return f"folha de conjunto ligada a uma peca (item {parsed['item']}, esperado ASS)"
+    if kind == "PECA" and parsed["item"] == "ASS":
+        return "folha de peca ligada ao conjunto (item ASS, esperado numero da peca)"
+    return ""
+
+
 def resolve_name(source_type, parsed, side="d", settings=None, raw_name=None):
     if parsed is None:
         reason = explain_xbp_name(raw_name) if raw_name is not None else ""
